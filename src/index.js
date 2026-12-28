@@ -1,0 +1,6 @@
+export { loadWit, loadWitSource } from './wit/resolve.js'
+export { generate } from './codegen.js'
+export { componentize, relink, toJs } from './componentize.js'
+export { linkTable } from './link.js'
+export { ApheresisError, WitError } from './errors.js'
+export { VERSION } from './version.js'

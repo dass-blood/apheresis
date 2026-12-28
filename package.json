@@ -1,0 +1,33 @@
+{
+  "name": "apheresis",
+  "version": "0.1.0",
+  "description": "WIT bindings and WASI 0.2 component tooling for Blood",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jacer Omri",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dass-blood/apheresis.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "apheresis": "bin/apheresis.js"
+  },
+  "exports": "./src/index.js",
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "@bytecodealliance/jco-transpile": "^0.26.0"
+  },
+  "devDependencies": {
+    "@bytecodealliance/preview2-shim": "^0.32.4",
+    "typescript": "^7.1.2"
+  }
+}

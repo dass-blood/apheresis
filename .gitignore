@@ -1,0 +1,4 @@
+node_modules/
+dist/
+*.wasm
+tests/roundtrip/src/bindings.blood
