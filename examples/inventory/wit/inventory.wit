@@ -1,0 +1,78 @@
+package example:inventory@0.1.0;
+
+/// Where the component sends its log lines.
+interface log {
+    enum level { debug, info, warn }
+
+    write: func(level: level, message: string);
+}
+
+interface stock {
+    /// Handling rules for an item.
+    flags handling { fragile, refrigerated, hazardous }
+
+    record item {
+        sku: string,
+        name: string,
+        quantity: u32,
+        /// Price of one unit, in cents.
+        unit-price: u64,
+        tags: list<string>,
+        handling: handling,
+        /// Where it's shelved, if anywhere.
+        location: option<string>,
+    }
+
+    record line {
+        sku: string,
+        quantity: u32,
+    }
+
+    record receipt {
+        id: string,
+        total: u64,
+        remaining: list<line>,
+    }
+
+    record shortage {
+        sku: string,
+        wanted: u32,
+        available: u32,
+    }
+
+    variant order-error {
+        empty-order,
+        unknown-sku(string),
+        out-of-stock(shortage),
+    }
+
+    record summary {
+        items: u32,
+        units: u64,
+        value: u64,
+        average-price: f64,
+        tags: list<tuple<string, u32>>,
+    }
+
+    /// Totals over the whole stock, with tags sorted by name.
+    summarize: func(items: list<item>) -> summary;
+
+    /// The first item whose SKU or name contains `text`, ignoring case.
+    find: func(items: list<item>, text: string) -> option<item>;
+
+    /// Take an order out of stock, or say why it can't be filled.
+    place-order: func(items: list<item>, order: list<line>) -> result<receipt, order-error>;
+
+    /// Parse `sku,name,quantity,unit-price` lines. The error names the bad line.
+    parse-csv: func(text: string) -> result<list<item>, string>;
+}
+
+world inventory {
+    import log;
+    import wasi:clocks/wall-clock@0.2.8;
+    import wasi:random/random@0.2.8;
+
+    export stock;
+    /// Seconds since the Unix epoch, as the component sees them.
+    export now: func() -> u64;
+}

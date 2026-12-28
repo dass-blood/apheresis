@@ -1,0 +1,4 @@
+Package {
+    name: "inventory"
+    ffi: Ffi { symbols: ["wit_*", "cabi_realloc", "malloc", "realloc", "free", "memcpy"] }
+}

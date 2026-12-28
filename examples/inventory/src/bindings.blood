@@ -1,0 +1,636 @@
+// Blood bindings for example:inventory/inventory@0.1.0, from wit.
+// Output of `apheresis bindgen` 0.1.0: edit the .wit and run it again instead.
+//
+// Layers to write by hand:
+//   pub layer guest.World: bindings.Guest { .. }
+//   pub layer guest.Stock: bindings.stock.Guest { .. }
+
+namespace bindings
+
+pub service Guest {
+    /// Seconds since the Unix epoch, as the component sees them.
+    fn now() -> u64;
+}
+
+namespace bindings.log
+
+@derive(Copy, Eq, Show)
+pub enum Level {
+    Debug
+    Info
+    Warn
+}
+
+pub service Host {
+    fn write(level: Level, message: str);
+}
+
+/// Calls the component import.
+pub layer Host.Wit: Host needs { bindings.abi.Raw, bindings.abi.Mem, std.Unsafe } {
+    fn write(level: Level, message: str) {
+        let chain_ = bindings.abi.Chain.new()
+        let t0_ = bindings.abi.lower_log_level(level, mut chain_)
+        let (t1_, t2_) = bindings.abi.lower_str(message, mut chain_)
+        bindings.abi.Raw.example__inventory__log__0_1_0__write(t0_, t1_, t2_)
+        chain_.free()
+    }
+}
+
+namespace bindings.stock
+
+/// Handling rules for an item.
+@derive(Copy, Eq, Show)
+pub struct Handling {
+    pub fragile: bool = false
+    pub refrigerated: bool = false
+    pub hazardous: bool = false
+}
+
+@derive(Eq, Show)
+pub struct Item {
+    pub sku: str
+    pub name: str
+    pub quantity: u32
+    /// Price of one unit, in cents.
+    pub unit_price: u64
+    pub tags: Vec<str>
+    pub handling: Handling
+    /// Where it's shelved, if anywhere.
+    pub location: Option<str>
+}
+
+@derive(Eq, Show)
+pub struct Line {
+    pub sku: str
+    pub quantity: u32
+}
+
+@derive(Eq, Show)
+pub struct Receipt {
+    pub id: str
+    pub total: u64
+    pub remaining: Vec<Line>
+}
+
+@derive(Eq, Show)
+pub struct Shortage {
+    pub sku: str
+    pub wanted: u32
+    pub available: u32
+}
+
+@derive(Eq, Show)
+pub enum OrderError {
+    EmptyOrder
+    UnknownSku(str)
+    OutOfStock(Shortage)
+}
+
+@derive(Eq, Show)
+pub struct Summary {
+    pub items: u32
+    pub units: u64
+    pub value: u64
+    pub average_price: f64
+    pub tags: Vec<(str, u32)>
+}
+
+pub service Guest {
+    /// Totals over the whole stock, with tags sorted by name.
+    fn summarize(items: [Item]) -> Summary;
+    /// The first item whose SKU or name contains `text`, ignoring case.
+    fn find(items: [Item], text: str) -> Option<Item>;
+    /// Take an order out of stock, or say why it can't be filled.
+    fn place_order(items: [Item], order: [Line]) -> Result<Receipt, OrderError>;
+    /// Parse `sku,name,quantity,unit-price` lines. The error names the bad line.
+    fn parse_csv(text: str) -> Result<Vec<Item>, str>;
+}
+
+namespace bindings.wall_clock
+
+/// A time and date in seconds plus nanoseconds.
+@derive(Copy, Eq, Show)
+pub struct Datetime {
+    pub seconds: u64
+    pub nanoseconds: u32
+}
+
+pub service Host {
+    /// Read the current value of the clock.
+    ///
+    /// This clock is not monotonic, therefore calling this function repeatedly
+    /// will not necessarily produce a sequence of non-decreasing values.
+    ///
+    /// The returned timestamps represent the number of seconds since
+    /// 1970-01-01T00:00:00Z, also known as [POSIX's Seconds Since the Epoch],
+    /// also known as [Unix Time].
+    ///
+    /// The nanoseconds field of the output is always less than 1000000000.
+    ///
+    /// [POSIX's Seconds Since the Epoch]: https://pubs.opengroup.org/onlinepubs/9699919799/xrat/V4_xbd_chap04.html#tag_21_04_16
+    /// [Unix Time]: https://en.wikipedia.org/wiki/Unix_time
+    fn now() -> Datetime;
+    /// Query the resolution of the clock.
+    ///
+    /// The nanoseconds field of the output is always less than 1000000000.
+    fn resolution() -> Datetime;
+}
+
+/// Calls the component import.
+pub layer Host.Wit: Host needs { bindings.abi.Raw, bindings.abi.Mem, std.Unsafe } {
+    fn now() -> Datetime {
+        let chain_ = bindings.abi.Chain.new()
+        let ret_ = chain_.alloc(16)
+        bindings.abi.Raw.wasi__clocks__wall_clock__0_2_8__now(ret_)
+        let out_ = bindings.abi.load_wall_clock_datetime(ret_)
+        chain_.free()
+        out_
+    }
+    fn resolution() -> Datetime {
+        let chain_ = bindings.abi.Chain.new()
+        let ret_ = chain_.alloc(16)
+        bindings.abi.Raw.wasi__clocks__wall_clock__0_2_8__resolution(ret_)
+        let out_ = bindings.abi.load_wall_clock_datetime(ret_)
+        chain_.free()
+        out_
+    }
+}
+
+namespace bindings.random
+
+pub service Host {
+    /// Return `len` cryptographically-secure random or pseudo-random bytes.
+    ///
+    /// This function must produce data at least as cryptographically secure and
+    /// fast as an adequately seeded cryptographically-secure pseudo-random
+    /// number generator (CSPRNG). It must not block, from the perspective of
+    /// the calling program, under any circumstances, including on the first
+    /// request and on requests for numbers of bytes. The returned data must
+    /// always be unpredictable.
+    ///
+    /// This function must always return fresh data. Deterministic environments
+    /// must omit this function, rather than implementing it with deterministic
+    /// data.
+    fn get_random_bytes(len: u64) -> Vec<u8>;
+    /// Return a cryptographically-secure random or pseudo-random `u64` value.
+    ///
+    /// This function returns the same type of data as `get-random-bytes`,
+    /// represented as a `u64`.
+    fn get_random_u64() -> u64;
+}
+
+/// Calls the component import.
+pub layer Host.Wit: Host needs { bindings.abi.Raw, bindings.abi.Mem, std.Unsafe } {
+    fn get_random_bytes(len: u64) -> Vec<u8> {
+        let chain_ = bindings.abi.Chain.new()
+        let ret_ = chain_.alloc(8)
+        bindings.abi.Raw.wasi__random__random__0_2_8__get_random_bytes(len, ret_)
+        let out_ = bindings.abi.lift_list_u8(bindings.abi.rd<u32>(ret_), bindings.abi.rd<u32>(ret_ + 4))
+        chain_.free()
+        out_
+    }
+    fn get_random_u64() -> u64 {
+        let ret_ = bindings.abi.Raw.wasi__random__random__0_2_8__get_random_u64()
+        ret_
+    }
+}
+
+namespace bindings.abi
+
+/// The C allocator and memcpy that Blood already links into wasm32 modules.
+pub extern service Mem {
+    fn malloc(n: u32) -> u32 = "malloc"
+    fn realloc(p: u32, n: u32) -> u32 = "realloc"
+    fn free(p: u32) = "free"
+    fn in_u8(@ptr mut dst: [u8], src: u32, bytes: u32) -> u32 = "memcpy"
+    fn out_u8(dst: u32, @ptr src: [u8], bytes: u32) -> u32 = "memcpy"
+}
+
+/// Core imports, renamed by `apheresis componentize`.
+pub extern service Raw {
+    fn example__inventory__log__0_1_0__write(a0: u32, a1: u32, a2: u32) = "wit_import__example__inventory__log__0_1_0__write"
+    fn wasi__clocks__wall_clock__0_2_8__now(a0: u32) = "wit_import__wasi__clocks__wall_clock__0_2_8__now"
+    fn wasi__clocks__wall_clock__0_2_8__resolution(a0: u32) = "wit_import__wasi__clocks__wall_clock__0_2_8__resolution"
+    fn wasi__random__random__0_2_8__get_random_bytes(a0: u64, a1: u32) = "wit_import__wasi__random__random__0_2_8__get_random_bytes"
+    fn wasi__random__random__0_2_8__get_random_u64() -> u64 = "wit_import__wasi__random__random__0_2_8__get_random_u64"
+}
+
+pub fn rd<T: std.Copy>(p: u32) -> T needs { std.Unsafe } { std.ffi.Ptr.from_raw<T>(p.to_u64()).read() }
+
+pub fn wr<T: std.Copy>(p: u32, move x: T) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<T>(p.to_u64()).write(x) }
+
+pub fn bit(b: bool) -> u32 { if b { 1 } else { 0 } }
+
+/// Buffers handed to the other side of a call, linked through a 16-byte header
+/// in front of each one so they can be freed without knowing their types.
+@derive(Copy)
+pub struct Chain { pub head: u32 }
+
+pub fn Chain.new() -> Chain { Chain { head: 0 } }
+
+pub fn Chain.alloc(mut c: Chain, size: u32) -> u32 needs { Mem, std.Unsafe } {
+    let p = area(size)
+    wr<u32>(p - 16, c.head)
+    c.head = p - 16
+    p
+}
+
+pub fn Chain.free(mut c: Chain) needs { Mem, std.Unsafe } {
+    while c.head != 0 {
+        let next = rd<u32>(c.head)
+        Mem.free(c.head)
+        c.head = next
+    }
+}
+
+/// A result area. Its header points at the chain of buffers it refers to.
+pub fn area(size: u32) -> u32 needs { Mem } {
+    let p = Mem.malloc(size + 16)
+    assert p != 0
+    p + 16
+}
+
+pub fn free_area(p: u32) needs { Mem, std.Unsafe } {
+    let chain = Chain { head: rd<u32>(p - 16) }
+    chain.free()
+    Mem.free(p - 16)
+}
+
+/// Copies a string out of linear memory and frees the original.
+pub fn lift_str(p: u32, n: u32) -> str needs { Mem } {
+    if n == 0 { return "" }
+    let v = std.Vec.zeroed_u8(n.to_u64())
+    let _ = Mem.in_u8(mut v.view_of_mut(), p, n)
+    Mem.free(p)
+    let .Ok(s) = try std.bytes.Bytes.into_str(std.bytes.Bytes.from_vec(move v)) else { assert false; return "" }
+    s
+}
+
+pub fn lower_str(s: str, mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe } {
+    let n = s.len().to_u32()
+    if n == 0 { return (1, 0) }
+    let p = chain.alloc(n)
+    let _ = Mem.out_u8(p, s, n)
+    (p, n)
+}
+
+/// Hosts allocate through this before writing strings, lists or spilled arguments.
+@export("cabi_realloc") pub fn cabi_realloc(old: u32, old_size: u32, align: u32, size: u32) -> u32 {
+    if size == 0 { return align }
+    provide { Mem } {
+        let p = if old_size == 0 { Mem.malloc(size) } else { Mem.realloc(old, size) }
+        assert p != 0
+        p
+    }
+}
+
+pub fn lower_log_level(v: bindings.log.Level, mut chain: Chain) -> u32 needs { Mem, std.Unsafe } {
+    let disc: u32 = 0
+    match v {
+        .Debug => {
+            disc = 0
+        }
+        .Info => {
+            disc = 1
+        }
+        .Warn => {
+            disc = 2
+        }
+    }
+    disc
+}
+
+pub fn load_wall_clock_datetime(p: u32) -> bindings.wall_clock.Datetime needs { Mem, std.Unsafe } {
+    bindings.wall_clock.Datetime {
+        seconds: rd<u64>(p),
+        nanoseconds: rd<u32>(p + 8),
+    }
+}
+
+pub fn lift_list_u8(p: u32, n: u32) -> Vec<u8> needs { Mem, std.Unsafe } {
+    let v: Vec<u8> = std.Vec.zeroed_u8(n.to_u64())
+    if n > 0 {
+        let _ = Mem.in_u8(mut v.view_of_mut(), p, n * 1)
+        Mem.free(p)
+    }
+    v
+}
+
+pub fn lift_list_stock_item(p: u32, n: u32) -> Vec<bindings.stock.Item> needs { Mem, std.Unsafe } {
+    let v: Vec<bindings.stock.Item> = Vec.with_capacity(n.to_u64())
+    for i in 0..n { v.push(load_stock_item(p + i * 56)) }
+    if n > 0 { Mem.free(p) }
+    v
+}
+
+pub fn store_stock_summary(p: u32, v: bindings.stock.Summary, mut chain: Chain) needs { Mem, std.Unsafe } {
+    wr<u32>(p, v.items)
+    wr<u64>(p + 8, v.units)
+    wr<u64>(p + 16, v.value)
+    wr<f64>(p + 24, v.average_price)
+    let (t0, t1) = lower_list_tuple_str_u32(v.tags, mut chain)
+    wr<u32>(p + 32, t0)
+    wr<u32>(p + 32 + 4, t1)
+}
+
+pub fn store_option_stock_item(p: u32, v: Option<bindings.stock.Item>, mut chain: Chain) needs { Mem, std.Unsafe } {
+    match v {
+        .None => {
+            wr<u8>(p, 0)
+        }
+        .Some(x) => {
+            wr<u8>(p, 1)
+            store_stock_item(p + 8, x, mut chain)
+        }
+    }
+}
+
+pub fn lift_list_stock_line(p: u32, n: u32) -> Vec<bindings.stock.Line> needs { Mem, std.Unsafe } {
+    let v: Vec<bindings.stock.Line> = Vec.with_capacity(n.to_u64())
+    for i in 0..n { v.push(load_stock_line(p + i * 12)) }
+    if n > 0 { Mem.free(p) }
+    v
+}
+
+pub fn store_result_stock_receipt_stock_order_error(p: u32, v: Result<bindings.stock.Receipt, bindings.stock.OrderError>, mut chain: Chain) needs { Mem, std.Unsafe } {
+    match v {
+        .Ok(x) => {
+            wr<u8>(p, 0)
+            store_stock_receipt(p + 8, x, mut chain)
+        }
+        .Err(x) => {
+            wr<u8>(p, 1)
+            store_stock_order_error(p + 8, x, mut chain)
+        }
+    }
+}
+
+pub fn store_result_list_stock_item_str(p: u32, v: Result<Vec<bindings.stock.Item>, str>, mut chain: Chain) needs { Mem, std.Unsafe } {
+    match v {
+        .Ok(x) => {
+            wr<u8>(p, 0)
+            let (t0, t1) = lower_list_stock_item(x, mut chain)
+            wr<u32>(p + 4, t0)
+            wr<u32>(p + 4 + 4, t1)
+        }
+        .Err(x) => {
+            wr<u8>(p, 1)
+            let (t0, t1) = lower_str(x, mut chain)
+            wr<u32>(p + 4, t0)
+            wr<u32>(p + 4 + 4, t1)
+        }
+    }
+}
+
+pub fn load_stock_item(p: u32) -> bindings.stock.Item needs { Mem, std.Unsafe } {
+    bindings.stock.Item {
+        sku: lift_str(rd<u32>(p), rd<u32>(p + 4)),
+        name: lift_str(rd<u32>(p + 8), rd<u32>(p + 8 + 4)),
+        quantity: rd<u32>(p + 16),
+        unit_price: rd<u64>(p + 24),
+        tags: lift_list_str(rd<u32>(p + 32), rd<u32>(p + 32 + 4)),
+        handling: load_stock_handling(p + 40),
+        location: load_option_str(p + 44),
+    }
+}
+
+pub fn lower_list_tuple_str_u32(v: [(str, u32)], mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe } {
+    let n = v.len().to_u32()
+    if n == 0 { return (4, 0) }
+    let p = chain.alloc(n * 12)
+    for i in 0..n {
+        let at = p + i * 12
+        store_tuple_str_u32(at, v[i.to_u64()], mut chain)
+    }
+    (p, n)
+}
+
+pub fn store_stock_item(p: u32, v: bindings.stock.Item, mut chain: Chain) needs { Mem, std.Unsafe } {
+    let (t0, t1) = lower_str(v.sku, mut chain)
+    wr<u32>(p, t0)
+    wr<u32>(p + 4, t1)
+    let (t2, t3) = lower_str(v.name, mut chain)
+    wr<u32>(p + 8, t2)
+    wr<u32>(p + 8 + 4, t3)
+    wr<u32>(p + 16, v.quantity)
+    wr<u64>(p + 24, v.unit_price)
+    let (t4, t5) = lower_list_str(v.tags, mut chain)
+    wr<u32>(p + 32, t4)
+    wr<u32>(p + 32 + 4, t5)
+    store_stock_handling(p + 40, v.handling, mut chain)
+    store_option_str(p + 44, v.location, mut chain)
+}
+
+pub fn load_stock_line(p: u32) -> bindings.stock.Line needs { Mem, std.Unsafe } {
+    bindings.stock.Line {
+        sku: lift_str(rd<u32>(p), rd<u32>(p + 4)),
+        quantity: rd<u32>(p + 8),
+    }
+}
+
+pub fn store_stock_receipt(p: u32, v: bindings.stock.Receipt, mut chain: Chain) needs { Mem, std.Unsafe } {
+    let (t0, t1) = lower_str(v.id, mut chain)
+    wr<u32>(p, t0)
+    wr<u32>(p + 4, t1)
+    wr<u64>(p + 8, v.total)
+    let (t2, t3) = lower_list_stock_line(v.remaining, mut chain)
+    wr<u32>(p + 16, t2)
+    wr<u32>(p + 16 + 4, t3)
+}
+
+pub fn store_stock_order_error(p: u32, v: bindings.stock.OrderError, mut chain: Chain) needs { Mem, std.Unsafe } {
+    match v {
+        .EmptyOrder => {
+            wr<u8>(p, 0)
+        }
+        .UnknownSku(x) => {
+            wr<u8>(p, 1)
+            let (t0, t1) = lower_str(x, mut chain)
+            wr<u32>(p + 4, t0)
+            wr<u32>(p + 4 + 4, t1)
+        }
+        .OutOfStock(x) => {
+            wr<u8>(p, 2)
+            store_stock_shortage(p + 4, x, mut chain)
+        }
+    }
+}
+
+pub fn lower_list_stock_item(v: [bindings.stock.Item], mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe } {
+    let n = v.len().to_u32()
+    if n == 0 { return (8, 0) }
+    let p = chain.alloc(n * 56)
+    for i in 0..n {
+        let at = p + i * 56
+        store_stock_item(at, v[i.to_u64()], mut chain)
+    }
+    (p, n)
+}
+
+pub fn lift_list_str(p: u32, n: u32) -> Vec<str> needs { Mem, std.Unsafe } {
+    let v: Vec<str> = Vec.with_capacity(n.to_u64())
+    for i in 0..n { v.push(lift_str(rd<u32>(p + i * 8), rd<u32>(p + i * 8 + 4))) }
+    if n > 0 { Mem.free(p) }
+    v
+}
+
+pub fn load_stock_handling(p: u32) -> bindings.stock.Handling needs { Mem, std.Unsafe } {
+    let bits = rd<u8>(p).to_u32()
+    bindings.stock.Handling {
+        fragile: (bits & 1) != 0,
+        refrigerated: (bits & 2) != 0,
+        hazardous: (bits & 4) != 0,
+    }
+}
+
+pub fn load_option_str(p: u32) -> Option<str> needs { Mem, std.Unsafe } {
+    let disc = rd<u8>(p).to_u32()
+    assert disc < 2
+    match disc {
+        0 => .None,
+        _ => .Some(lift_str(rd<u32>(p + 4), rd<u32>(p + 4 + 4))),
+    }
+}
+
+pub fn store_tuple_str_u32(p: u32, v: (str, u32), mut chain: Chain) needs { Mem, std.Unsafe } {
+    let (t0, t1) = lower_str(v.0, mut chain)
+    wr<u32>(p, t0)
+    wr<u32>(p + 4, t1)
+    wr<u32>(p + 8, v.1)
+}
+
+pub fn lower_list_str(v: [str], mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe } {
+    let n = v.len().to_u32()
+    if n == 0 { return (4, 0) }
+    let p = chain.alloc(n * 8)
+    for i in 0..n {
+        let at = p + i * 8
+        let (t0, t1) = lower_str(v[i.to_u64()], mut chain)
+        wr<u32>(at, t0)
+        wr<u32>(at + 4, t1)
+    }
+    (p, n)
+}
+
+pub fn store_stock_handling(p: u32, v: bindings.stock.Handling, mut chain: Chain) needs { Mem, std.Unsafe } {
+    wr<u8>(p, (bit(v.fragile) | (bit(v.refrigerated) << 1) | (bit(v.hazardous) << 2)).to_u8())
+}
+
+pub fn store_option_str(p: u32, v: Option<str>, mut chain: Chain) needs { Mem, std.Unsafe } {
+    match v {
+        .None => {
+            wr<u8>(p, 0)
+        }
+        .Some(x) => {
+            wr<u8>(p, 1)
+            let (t0, t1) = lower_str(x, mut chain)
+            wr<u32>(p + 4, t0)
+            wr<u32>(p + 4 + 4, t1)
+        }
+    }
+}
+
+pub fn lower_list_stock_line(v: [bindings.stock.Line], mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe } {
+    let n = v.len().to_u32()
+    if n == 0 { return (4, 0) }
+    let p = chain.alloc(n * 12)
+    for i in 0..n {
+        let at = p + i * 12
+        store_stock_line(at, v[i.to_u64()], mut chain)
+    }
+    (p, n)
+}
+
+pub fn store_stock_shortage(p: u32, v: bindings.stock.Shortage, mut chain: Chain) needs { Mem, std.Unsafe } {
+    let (t0, t1) = lower_str(v.sku, mut chain)
+    wr<u32>(p, t0)
+    wr<u32>(p + 4, t1)
+    wr<u32>(p + 8, v.wanted)
+    wr<u32>(p + 12, v.available)
+}
+
+pub fn store_stock_line(p: u32, v: bindings.stock.Line, mut chain: Chain) needs { Mem, std.Unsafe } {
+    let (t0, t1) = lower_str(v.sku, mut chain)
+    wr<u32>(p, t0)
+    wr<u32>(p + 4, t1)
+    wr<u32>(p + 8, v.quantity)
+}
+
+@export("wit_export__now") pub fn world_now() -> u64 {
+    provide { Raw, Mem, std.Unsafe } {
+        provide { bindings.log.Host.Wit, bindings.wall_clock.Host.Wit, bindings.random.Host.Wit, guest.World } {
+            let result = bindings.Guest.now()
+            result
+        }
+    }
+}
+
+@export("wit_export__example__inventory__stock__0_1_0__summarize") pub fn stock_summarize(a0: u32, a1: u32) -> u32 {
+    provide { Raw, Mem, std.Unsafe } {
+        provide { bindings.log.Host.Wit, bindings.wall_clock.Host.Wit, bindings.random.Host.Wit, guest.Stock } {
+            let p0 = lift_list_stock_item(a0, a1)
+            let result = bindings.stock.Guest.summarize(p0)
+            let ret = area(40)
+            let chain = Chain.new()
+            store_stock_summary(ret, result, mut chain)
+            wr<u32>(ret - 16, chain.head)
+            ret
+        }
+    }
+}
+@export("wit_post__example__inventory__stock__0_1_0__summarize") pub fn stock_summarize__post(ret: u32) {
+    provide { Mem, std.Unsafe } { free_area(ret) }
+}
+
+@export("wit_export__example__inventory__stock__0_1_0__find") pub fn stock_find(a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
+    provide { Raw, Mem, std.Unsafe } {
+        provide { bindings.log.Host.Wit, bindings.wall_clock.Host.Wit, bindings.random.Host.Wit, guest.Stock } {
+            let p0 = lift_list_stock_item(a0, a1)
+            let p1 = lift_str(a2, a3)
+            let result = bindings.stock.Guest.find(p0, p1)
+            let ret = area(64)
+            let chain = Chain.new()
+            store_option_stock_item(ret, result, mut chain)
+            wr<u32>(ret - 16, chain.head)
+            ret
+        }
+    }
+}
+@export("wit_post__example__inventory__stock__0_1_0__find") pub fn stock_find__post(ret: u32) {
+    provide { Mem, std.Unsafe } { free_area(ret) }
+}
+
+@export("wit_export__example__inventory__stock__0_1_0__place_order") pub fn stock_place_order(a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
+    provide { Raw, Mem, std.Unsafe } {
+        provide { bindings.log.Host.Wit, bindings.wall_clock.Host.Wit, bindings.random.Host.Wit, guest.Stock } {
+            let p0 = lift_list_stock_item(a0, a1)
+            let p1 = lift_list_stock_line(a2, a3)
+            let result = bindings.stock.Guest.place_order(p0, p1)
+            let ret = area(32)
+            let chain = Chain.new()
+            store_result_stock_receipt_stock_order_error(ret, result, mut chain)
+            wr<u32>(ret - 16, chain.head)
+            ret
+        }
+    }
+}
+@export("wit_post__example__inventory__stock__0_1_0__place_order") pub fn stock_place_order__post(ret: u32) {
+    provide { Mem, std.Unsafe } { free_area(ret) }
+}
+
+@export("wit_export__example__inventory__stock__0_1_0__parse_csv") pub fn stock_parse_csv(a0: u32, a1: u32) -> u32 {
+    provide { Raw, Mem, std.Unsafe } {
+        provide { bindings.log.Host.Wit, bindings.wall_clock.Host.Wit, bindings.random.Host.Wit, guest.Stock } {
+            let p0 = lift_str(a0, a1)
+            let result = bindings.stock.Guest.parse_csv(p0)
+            let ret = area(12)
+            let chain = Chain.new()
+            store_result_list_stock_item_str(ret, result, mut chain)
+            wr<u32>(ret - 16, chain.head)
+            ret
+        }
+    }
+}
+@export("wit_post__example__inventory__stock__0_1_0__parse_csv") pub fn stock_parse_csv__post(ret: u32) {
+    provide { Mem, std.Unsafe } { free_area(ret) }
+}

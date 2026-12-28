@@ -1,0 +1,36 @@
+namespace inventory
+
+// The component imports are ordinary services, so tests run natively with fakes.
+layer QuietLog: bindings.log.Host { fn write(level: bindings.log.Level, message: str) {} }
+
+layer FixedRandom: bindings.random.Host {
+    fn get_random_bytes(len: u64) -> Vec<u8> { Vec.filled(len, 7) }
+    fn get_random_u64() -> u64 { 42 }
+}
+
+fn stock() -> Vec<bindings.stock.Item> {
+    let .Ok(items) = parse_csv("bolt,Hex bolt,100,25\nnut,Hex nut,80,10\n") else { return [] }
+    items
+}
+
+test "an order leaves the rest in stock" {
+    provide { QuietLog, FixedRandom } {
+        let placed = place_order(stock(), [bindings.stock.Line { sku: "nut", quantity: 30 }])
+        let .Ok(receipt) = placed else { assert false; return }
+        assert receipt.id == "order-42"
+        assert receipt.total == 300
+        assert receipt.remaining[1].quantity == 50
+    }
+}
+
+test "an order that is too big names the shortage" {
+    provide { QuietLog, FixedRandom } {
+        let refused = place_order(stock(), [bindings.stock.Line { sku: "bolt", quantity: 101 }])
+        let .Err(.OutOfStock(s)) = refused else { assert false; return }
+        assert s.available == 100
+    }
+}
+
+test "a bad line is reported by number" {
+    assert parse_csv("bolt,Hex bolt,100,25\nnut,Hex nut") == .Err("line 2: expected 4 fields, found 2")
+}
