@@ -1,0 +1,4 @@
+Package {
+    name: "roundtrip"
+    ffi: Ffi { symbols: ["wit_*", "cabi_realloc", "malloc", "realloc", "free", "memcpy"] }
+}

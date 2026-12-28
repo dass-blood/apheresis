@@ -1,0 +1,215 @@
+package test:roundtrip;
+
+interface types {
+    /// Every payload is one 32-bit slot, but not of the same kind.
+    variant small-join { none, int(u8), float(f32), letter(char) }
+
+    /// Payloads that disagree about every slot.
+    variant wide-join {
+        nothing,
+        float(f32),
+        double(f64),
+        signed(s64),
+        text(string),
+        pair(tuple<f32, f64>),
+        inner(small-join),
+    }
+
+    enum color { red, green, blue }
+
+    /// One case too many for a single-byte discriminant.
+    enum big-enum {
+        c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
+        c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, c30, c31,
+        c32, c33, c34, c35, c36, c37, c38, c39, c40, c41, c42, c43, c44, c45, c46, c47,
+        c48, c49, c50, c51, c52, c53, c54, c55, c56, c57, c58, c59, c60, c61, c62, c63,
+        c64, c65, c66, c67, c68, c69, c70, c71, c72, c73, c74, c75, c76, c77, c78, c79,
+        c80, c81, c82, c83, c84, c85, c86, c87, c88, c89, c90, c91, c92, c93, c94, c95,
+        c96, c97, c98, c99, c100, c101, c102, c103, c104, c105, c106, c107, c108, c109, c110, c111,
+        c112, c113, c114, c115, c116, c117, c118, c119, c120, c121, c122, c123, c124, c125, c126, c127,
+        c128, c129, c130, c131, c132, c133, c134, c135, c136, c137, c138, c139, c140, c141, c142, c143,
+        c144, c145, c146, c147, c148, c149, c150, c151, c152, c153, c154, c155, c156, c157, c158, c159,
+        c160, c161, c162, c163, c164, c165, c166, c167, c168, c169, c170, c171, c172, c173, c174, c175,
+        c176, c177, c178, c179, c180, c181, c182, c183, c184, c185, c186, c187, c188, c189, c190, c191,
+        c192, c193, c194, c195, c196, c197, c198, c199, c200, c201, c202, c203, c204, c205, c206, c207,
+        c208, c209, c210, c211, c212, c213, c214, c215, c216, c217, c218, c219, c220, c221, c222, c223,
+        c224, c225, c226, c227, c228, c229, c230, c231, c232, c233, c234, c235, c236, c237, c238, c239,
+        c240, c241, c242, c243, c244, c245, c246, c247, c248, c249, c250, c251, c252, c253, c254, c255,
+        c256
+    }
+
+    flags few { b0, b1, b2 }
+    flags some-flags { b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11 }
+    flags many {
+        b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15,
+        b16, b17, b18, b19, b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, b30, b31
+    }
+
+    /// Needs padding almost everywhere.
+    record mixed {
+        a: u8,
+        b: u64,
+        c: bool,
+        d: f32,
+        e: s16,
+        f: string,
+        g: char,
+        h: option<u8>,
+        i: color,
+        j: few,
+    }
+
+    record tree {
+        name: string,
+        leaves: list<mixed>,
+        shape: wide-join,
+        outcome: result<list<string>, option<string>>,
+    }
+
+    /// Shadows Blood's own `Vec` and `Option` inside this namespace.
+    record vec { x: f32, items: list<%option> }
+    record %option { on: bool, maybe: option<string> }
+
+    /// Blood keywords as names.
+    record %match { %fn: u32, %struct: string, %loop: option<bool> }
+}
+
+/// Implemented in JavaScript. Every call sends its argument straight back.
+interface host {
+    use types.{small-join, wide-join, color, big-enum, few, some-flags, many, mixed, tree, vec, %match};
+
+    echo-bool: func(v: bool) -> bool;
+    echo-u8: func(v: u8) -> u8;
+    echo-s8: func(v: s8) -> s8;
+    echo-u16: func(v: u16) -> u16;
+    echo-s16: func(v: s16) -> s16;
+    echo-u32: func(v: u32) -> u32;
+    echo-s32: func(v: s32) -> s32;
+    echo-u64: func(v: u64) -> u64;
+    echo-s64: func(v: s64) -> s64;
+    echo-f32: func(v: f32) -> f32;
+    echo-f64: func(v: f64) -> f64;
+    echo-char: func(v: char) -> char;
+    echo-string: func(v: string) -> string;
+    echo-bytes: func(v: list<u8>) -> list<u8>;
+    echo-list-s8: func(v: list<s8>) -> list<s8>;
+    echo-list-u16: func(v: list<u16>) -> list<u16>;
+    echo-list-s16: func(v: list<s16>) -> list<s16>;
+    echo-list-u32: func(v: list<u32>) -> list<u32>;
+    echo-list-s32: func(v: list<s32>) -> list<s32>;
+    echo-list-u64: func(v: list<u64>) -> list<u64>;
+    echo-list-s64: func(v: list<s64>) -> list<s64>;
+    echo-list-f32: func(v: list<f32>) -> list<f32>;
+    echo-list-f64: func(v: list<f64>) -> list<f64>;
+    echo-list-bool: func(v: list<bool>) -> list<bool>;
+    echo-list-char: func(v: list<char>) -> list<char>;
+    echo-list-string: func(v: list<string>) -> list<string>;
+    echo-nested: func(v: list<list<list<string>>>) -> list<list<list<string>>>;
+    echo-one-tuple: func(v: tuple<string>) -> tuple<string>;
+    echo-pair: func(v: tuple<u8, u64>) -> tuple<u8, u64>;
+    echo-option-option: func(v: option<option<u32>>) -> option<option<u32>>;
+    echo-option-list: func(v: option<list<string>>) -> option<list<string>>;
+    echo-result-both: func(v: result<string, u64>) -> result<string, u64>;
+    echo-result-ok: func(v: result<f64>) -> result<f64>;
+    echo-result-err: func(v: result<_, string>) -> result<_, string>;
+    echo-result-bare: func(v: result) -> result;
+    echo-small-join: func(v: small-join) -> small-join;
+    echo-wide-join: func(v: wide-join) -> wide-join;
+    echo-color: func(v: color) -> color;
+    echo-big-enum: func(v: big-enum) -> big-enum;
+    echo-few: func(v: few) -> few;
+    echo-some-flags: func(v: some-flags) -> some-flags;
+    echo-many: func(v: many) -> many;
+    echo-mixed: func(v: mixed) -> mixed;
+    echo-tree: func(v: tree) -> tree;
+    echo-list-mixed: func(v: list<mixed>) -> list<mixed>;
+    echo-list-wide: func(v: list<wide-join>) -> list<wide-join>;
+    echo-vec: func(v: vec) -> vec;
+    echo-match: func(v: %match) -> %match;
+
+    /// 17 flat values: the arguments travel in memory.
+    spilled: func(a: string, b: u8, c: u64, d: f32, e: list<string>, f: mixed) -> string;
+    no-args: func() -> string;
+    no-result: func(v: string);
+    keywords: func(%struct: u32, %while: string) -> u32;
+}
+
+/// Implemented in Blood by calling `host` with whatever arrives.
+interface guest {
+    use types.{small-join, wide-join, color, big-enum, few, some-flags, many, mixed, tree, vec, %match};
+
+    echo-bool: func(v: bool) -> bool;
+    echo-u8: func(v: u8) -> u8;
+    echo-s8: func(v: s8) -> s8;
+    echo-u16: func(v: u16) -> u16;
+    echo-s16: func(v: s16) -> s16;
+    echo-u32: func(v: u32) -> u32;
+    echo-s32: func(v: s32) -> s32;
+    echo-u64: func(v: u64) -> u64;
+    echo-s64: func(v: s64) -> s64;
+    echo-f32: func(v: f32) -> f32;
+    echo-f64: func(v: f64) -> f64;
+    echo-char: func(v: char) -> char;
+    echo-string: func(v: string) -> string;
+    echo-bytes: func(v: list<u8>) -> list<u8>;
+    echo-list-s8: func(v: list<s8>) -> list<s8>;
+    echo-list-u16: func(v: list<u16>) -> list<u16>;
+    echo-list-s16: func(v: list<s16>) -> list<s16>;
+    echo-list-u32: func(v: list<u32>) -> list<u32>;
+    echo-list-s32: func(v: list<s32>) -> list<s32>;
+    echo-list-u64: func(v: list<u64>) -> list<u64>;
+    echo-list-s64: func(v: list<s64>) -> list<s64>;
+    echo-list-f32: func(v: list<f32>) -> list<f32>;
+    echo-list-f64: func(v: list<f64>) -> list<f64>;
+    echo-list-bool: func(v: list<bool>) -> list<bool>;
+    echo-list-char: func(v: list<char>) -> list<char>;
+    echo-list-string: func(v: list<string>) -> list<string>;
+    echo-nested: func(v: list<list<list<string>>>) -> list<list<list<string>>>;
+    echo-one-tuple: func(v: tuple<string>) -> tuple<string>;
+    echo-pair: func(v: tuple<u8, u64>) -> tuple<u8, u64>;
+    echo-option-option: func(v: option<option<u32>>) -> option<option<u32>>;
+    echo-option-list: func(v: option<list<string>>) -> option<list<string>>;
+    echo-result-both: func(v: result<string, u64>) -> result<string, u64>;
+    echo-result-ok: func(v: result<f64>) -> result<f64>;
+    echo-result-err: func(v: result<_, string>) -> result<_, string>;
+    echo-result-bare: func(v: result) -> result;
+    echo-small-join: func(v: small-join) -> small-join;
+    echo-wide-join: func(v: wide-join) -> wide-join;
+    echo-color: func(v: color) -> color;
+    echo-big-enum: func(v: big-enum) -> big-enum;
+    echo-few: func(v: few) -> few;
+    echo-some-flags: func(v: some-flags) -> some-flags;
+    echo-many: func(v: many) -> many;
+    echo-mixed: func(v: mixed) -> mixed;
+    echo-tree: func(v: tree) -> tree;
+    echo-list-mixed: func(v: list<mixed>) -> list<mixed>;
+    echo-list-wide: func(v: list<wide-join>) -> list<wide-join>;
+    echo-vec: func(v: vec) -> vec;
+    echo-match: func(v: %match) -> %match;
+
+    /// 17 flat values: the arguments travel in memory.
+    spilled: func(a: string, b: u8, c: u64, d: f32, e: list<string>, f: mixed) -> string;
+    no-args: func() -> string;
+    no-result: func(v: string);
+    keywords: func(%struct: u32, %while: string) -> u32;
+
+    /// How Blood prints a value, to check that both sides agree on what it is.
+    show-tree: func(v: tree) -> string;
+    show-many: func(v: many) -> string;
+    show-big-enum: func(v: big-enum) -> string;
+    show-numbers: func(a: s8, b: s16, c: s32, d: s64, e: f32, f: f64) -> string;
+}
+
+world roundtrip {
+    use types.{mixed};
+
+    import host;
+    import shout: func(text: string) -> string;
+    import inline: interface {
+        twice: func(n: u32) -> u32;
+    }
+
+    export guest;
+    export swap: func(v: tuple<mixed, string>) -> tuple<string, mixed>;
+    export run: func(text: string, n: u32) -> string;
+}

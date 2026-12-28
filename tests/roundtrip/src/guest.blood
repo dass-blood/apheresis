@@ -1,0 +1,67 @@
+namespace app
+
+pub layer World: wit.Guest needs { wit.Host, wit.inline.Host } {
+    fn swap(v: (wit.types.Mixed, str)) -> (str, wit.types.Mixed) { (v.1.clone(), v.0.clone()) }
+    fn run(text: str, n: u32) -> str { "${wit.Host.shout(text)} ${wit.inline.Host.twice(n)}" }
+}
+
+pub layer Guest: wit.guest.Guest needs { wit.host.Host } {
+    fn echo_bool(v: bool) -> bool { wit.host.Host.echo_bool(v) }
+    fn echo_u8(v: u8) -> u8 { wit.host.Host.echo_u8(v) }
+    fn echo_s8(v: i8) -> i8 { wit.host.Host.echo_s8(v) }
+    fn echo_u16(v: u16) -> u16 { wit.host.Host.echo_u16(v) }
+    fn echo_s16(v: i16) -> i16 { wit.host.Host.echo_s16(v) }
+    fn echo_u32(v: u32) -> u32 { wit.host.Host.echo_u32(v) }
+    fn echo_s32(v: i32) -> i32 { wit.host.Host.echo_s32(v) }
+    fn echo_u64(v: u64) -> u64 { wit.host.Host.echo_u64(v) }
+    fn echo_s64(v: i64) -> i64 { wit.host.Host.echo_s64(v) }
+    fn echo_f32(v: f32) -> f32 { wit.host.Host.echo_f32(v) }
+    fn echo_f64(v: f64) -> f64 { wit.host.Host.echo_f64(v) }
+    fn echo_char(v: std.text.Char) -> std.text.Char { wit.host.Host.echo_char(v) }
+    fn echo_string(v: str) -> str { wit.host.Host.echo_string(v) }
+    fn echo_bytes(v: [u8]) -> Vec<u8> { wit.host.Host.echo_bytes(v) }
+    fn echo_list_s8(v: [i8]) -> Vec<i8> { wit.host.Host.echo_list_s8(v) }
+    fn echo_list_u16(v: [u16]) -> Vec<u16> { wit.host.Host.echo_list_u16(v) }
+    fn echo_list_s16(v: [i16]) -> Vec<i16> { wit.host.Host.echo_list_s16(v) }
+    fn echo_list_u32(v: [u32]) -> Vec<u32> { wit.host.Host.echo_list_u32(v) }
+    fn echo_list_s32(v: [i32]) -> Vec<i32> { wit.host.Host.echo_list_s32(v) }
+    fn echo_list_u64(v: [u64]) -> Vec<u64> { wit.host.Host.echo_list_u64(v) }
+    fn echo_list_s64(v: [i64]) -> Vec<i64> { wit.host.Host.echo_list_s64(v) }
+    fn echo_list_f32(v: [f32]) -> Vec<f32> { wit.host.Host.echo_list_f32(v) }
+    fn echo_list_f64(v: [f64]) -> Vec<f64> { wit.host.Host.echo_list_f64(v) }
+    fn echo_list_bool(v: [bool]) -> Vec<bool> { wit.host.Host.echo_list_bool(v) }
+    fn echo_list_char(v: [std.text.Char]) -> Vec<std.text.Char> { wit.host.Host.echo_list_char(v) }
+    fn echo_list_string(v: [str]) -> Vec<str> { wit.host.Host.echo_list_string(v) }
+    fn echo_nested(v: [Vec<Vec<str>>]) -> Vec<Vec<Vec<str>>> { wit.host.Host.echo_nested(v) }
+    fn echo_one_tuple(v: (str,)) -> (str,) { wit.host.Host.echo_one_tuple(v) }
+    fn echo_pair(v: (u8, u64)) -> (u8, u64) { wit.host.Host.echo_pair(v) }
+    fn echo_option_option(v: Option<Option<u32>>) -> Option<Option<u32>> { wit.host.Host.echo_option_option(v) }
+    fn echo_option_list(v: Option<Vec<str>>) -> Option<Vec<str>> { wit.host.Host.echo_option_list(v) }
+    fn echo_result_both(v: Result<str, u64>) -> Result<str, u64> { wit.host.Host.echo_result_both(v) }
+    fn echo_result_ok(v: Result<f64, ()>) -> Result<f64, ()> { wit.host.Host.echo_result_ok(v) }
+    fn echo_result_err(v: Result<(), str>) -> Result<(), str> { wit.host.Host.echo_result_err(v) }
+    fn echo_result_bare(v: Result<(), ()>) -> Result<(), ()> { wit.host.Host.echo_result_bare(v) }
+    fn echo_small_join(v: wit.types.SmallJoin) -> wit.types.SmallJoin { wit.host.Host.echo_small_join(v) }
+    fn echo_wide_join(v: wit.types.WideJoin) -> wit.types.WideJoin { wit.host.Host.echo_wide_join(v) }
+    fn echo_color(v: wit.types.Color) -> wit.types.Color { wit.host.Host.echo_color(v) }
+    fn echo_big_enum(v: wit.types.BigEnum) -> wit.types.BigEnum { wit.host.Host.echo_big_enum(v) }
+    fn echo_few(v: wit.types.Few) -> wit.types.Few { wit.host.Host.echo_few(v) }
+    fn echo_some_flags(v: wit.types.SomeFlags) -> wit.types.SomeFlags { wit.host.Host.echo_some_flags(v) }
+    fn echo_many(v: wit.types.Many) -> wit.types.Many { wit.host.Host.echo_many(v) }
+    fn echo_mixed(v: wit.types.Mixed) -> wit.types.Mixed { wit.host.Host.echo_mixed(v) }
+    fn echo_tree(v: wit.types.Tree) -> wit.types.Tree { wit.host.Host.echo_tree(v) }
+    fn echo_list_mixed(v: [wit.types.Mixed]) -> Vec<wit.types.Mixed> { wit.host.Host.echo_list_mixed(v) }
+    fn echo_list_wide(v: [wit.types.WideJoin]) -> Vec<wit.types.WideJoin> { wit.host.Host.echo_list_wide(v) }
+    fn echo_vec(v: wit.types.Vec) -> wit.types.Vec { wit.host.Host.echo_vec(v) }
+    fn echo_match(v: wit.types.Match) -> wit.types.Match { wit.host.Host.echo_match(v) }
+
+    fn spilled(a: str, b: u8, c: u64, d: f32, e: [str], f: wit.types.Mixed) -> str { wit.host.Host.spilled(a, b, c, d, e, f) }
+    fn no_args() -> str { wit.host.Host.no_args() }
+    fn no_result(v: str) { wit.host.Host.no_result(v) }
+    fn keywords(r#struct: u32, r#while: str) -> u32 { wit.host.Host.keywords(r#struct, r#while) }
+
+    fn show_tree(v: wit.types.Tree) -> str { "$v" }
+    fn show_many(v: wit.types.Many) -> str { "$v" }
+    fn show_big_enum(v: wit.types.BigEnum) -> str { "$v" }
+    fn show_numbers(a: i8, b: i16, c: i32, d: i64, e: f32, f: f64) -> str { "$a $b $c $d $e $f" }
+}
