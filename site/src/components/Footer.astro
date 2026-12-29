@@ -1,0 +1,54 @@
+---
+import Footer from '@astrojs/starlight/components/Footer.astro'
+---
+
+{Astro.locals.starlightRoute.hasSidebar && <Footer />}
+<footer class="tools" data-pagefind-ignore>
+  <a href={import.meta.env.BASE_URL + 'development/contributing/'}>Contribute to apheresis</a>
+  <nav aria-label="More Blood tools">
+    <strong>More Blood tools</strong>
+    {['stopframe', 'lookback', 'stagehand'].map((name) => (
+      <a href={'https://dass-blood.github.io/' + name + '/'}>{name}</a>
+    ))}
+  </nav>
+</footer>
+<style>
+  .tools,
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: center;
+  }
+  .tools {
+    margin-top: 3rem;
+    padding: 1.5rem 0;
+    border-top: 1px solid var(--line);
+    justify-content: space-between;
+    font-size: 0.875rem;
+  }
+  a {
+    color: var(--primary);
+    text-underline-offset: 0.25rem;
+  }
+</style>
+<script>
+  // Give keyboard users a scroll target only when content overflows.
+  const observer = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (target.scrollWidth > target.clientWidth) target.setAttribute('tabindex', '0')
+      else target.removeAttribute('tabindex')
+    }
+  })
+  document
+    .querySelectorAll('.sl-markdown-content :is(pre, table)')
+    .forEach((element) => observer.observe(element))
+
+  // Keep the visible shortcut and spoken label separated into words.
+  const search = document.querySelector('site-search [data-open-modal]')
+  if (search) {
+    search.querySelector('span')?.after(' ')
+    search.querySelector('kbd > kbd')?.after(' ')
+    search.setAttribute('aria-label', search.textContent.trim())
+  }
+</script>

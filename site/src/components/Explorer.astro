@@ -1,0 +1,175 @@
+---
+const ports = [
+  {
+    label: 'Guest export',
+    symbol: '↗',
+    wit: 'interface stock {\n  summarize: func(\n    items: list<item>\n  ) -> summary;\n}',
+    blood: 'pub service Guest {\n  fn summarize(\n    items: [Item]\n  ) -> Summary;\n}',
+    ts: 'export function summarize(\n  items: Array<Item>\n): Summary;',
+    use: 'stock.summarize(items)',
+    note: 'Blood lifts the list from a pointer and a count. The guest stores Summary in a 40-byte area and returns its address.',
+  },
+  {
+    label: 'Host import',
+    symbol: '↙',
+    wit: 'interface log {\n  write: func(\n    level: level,\n    message: string\n  );\n}',
+    blood: 'pub service Host {\n  fn write(\n    level: Level,\n    message: str\n  );\n}',
+    ts: 'export function write(\n  level: Level, message: string\n): void;',
+    use: 'export function write(level, message) {\n  lines.push(`${level}: ${message}`)\n}',
+    note: 'Host.Wit lowers the level, UTF-8 address and byte count to three i32 values. The import map routes write to log.js.',
+  },
+  {
+    label: 'Record',
+    symbol: '{}',
+    wit: 'record line {\n  sku: string,\n  quantity: u32,\n}',
+    blood: 'pub struct Line {\n  pub sku: str\n  pub quantity: u32\n}',
+    ts: 'export interface Line {\n  sku: string,\n  quantity: number,\n}',
+    use: "stock.placeOrder(items, [\n  { sku: 'bolt', quantity: 40 }\n])",
+    note: 'Each line takes 12 bytes in list memory. The SKU pointer and length occupy the first eight bytes, followed by the quantity.',
+  },
+  {
+    label: 'Variant',
+    symbol: '◇',
+    wit: 'variant order-error {\n  empty-order,\n  unknown-sku(string),\n  out-of-stock(shortage),\n}',
+    blood: 'pub enum OrderError {\n  EmptyOrder\n  UnknownSku(str)\n  OutOfStock(Shortage)\n}',
+    ts: "export interface OrderErrorOutOfStock {\n  tag: 'out-of-stock',\n  val: Shortage,\n}",
+    use: "case 'out-of-stock': return `${e.val.available} left, not ${e.val.wanted}`",
+    note: 'The discriminant selects one of three cases. For a shortage, jco lifts the payload into val and throws the tagged error from placeOrder.',
+  },
+]
+const titles = ['WIT', 'Blood', 'TypeScript']
+const tokens =
+  /('[^']*'|\b(?:interface|func|fn|pub|service|export|function|record|struct|variant|enum|case|return|[A-Z]\w*|str|string|number|u32|list|void)\b)/g
+---
+
+<section class="explorer" data-switch>
+  <div class="section-head">
+    <h2>Pipeline explorer</h2>
+    <div role="group" aria-label="Inventory interface">
+      {ports.map(({ label, symbol }, i) => (
+        <button type="button" data-choice aria-pressed={i === 0} aria-controls={'port-' + i}>
+          <span aria-hidden="true">{symbol}</span>
+          {label}
+        </button>
+      ))}
+    </div>
+  </div>
+  <p>
+    Choose an inventory port or type to follow it across the component boundary. Code excerpts omit unrelated
+    declarations.
+  </p>
+  <div aria-live="polite">
+    {ports.map(({ wit, blood, ts, note, use }, i) => (
+      <div class="drawing" data-panel id={'port-' + i} hidden={i !== 0}>
+        <div class="stages">
+          {[wit, blood, ts].map((code, j) => (
+            <div class="stage">
+              <h3>
+                <span>0{j + 1}</span> {titles[j]}
+              </h3>
+              <pre><code>{code.split(tokens).map((token,k) => k%2 ? <b class={/^[A-Z]/.test(token) ? 'type' : ''}>{token}</b> : token)}</code></pre>
+              {j === 2 && (
+                <div class="host">
+                  <span>{['main.js', 'log.js', 'main.js', 'consumer.ts'][i]}</span>
+                  <pre><code>{use}</code></pre>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div class="abi">
+          <a href={import.meta.env.BASE_URL + 'concepts/componentization/'}>Canonical ABI →</a>
+          <p>{note}</p>
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+<style>
+  .explorer > p {
+    margin: 0.6rem 0 1.3rem;
+  }
+  .drawing {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 9px;
+    box-shadow: 0 4px 0 var(--wash);
+  }
+  .stage {
+    min-width: 0;
+    padding: 1.15rem 1.4rem;
+    position: relative;
+  }
+  .stage + .stage {
+    border-inline-start: 1px solid var(--line);
+  }
+  .stage + .stage::before {
+    content: '→';
+    position: absolute;
+    left: 0;
+    top: 1.25rem;
+    transform: translateX(-50%);
+    background: var(--surface);
+    color: var(--primary);
+    font: 1.25rem var(--display);
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 1.2rem;
+  }
+  h3 span,
+  .host span {
+    color: var(--accent);
+    font: 0.78rem var(--sl-font-mono);
+  }
+  pre {
+    font-size: 0.85rem;
+    line-height: 1.6;
+    margin: 1rem 0 0.4rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+  }
+  b {
+    color: var(--accent);
+  }
+  b.type {
+    color: var(--primary);
+  }
+  .host {
+    border-top: 1px dashed var(--line);
+    padding-top: 0.4rem;
+  }
+  .host pre {
+    margin: 0.25rem 0 0;
+  }
+  .abi {
+    display: flex;
+    gap: 1.25rem;
+    align-items: baseline;
+    padding: 1rem 1.4rem;
+    border-top: 1px solid var(--line);
+    background: var(--wash);
+    font-size: 0.92rem;
+  }
+  .abi a {
+    flex: none;
+    font-weight: 600;
+  }
+  @media (max-width: 56rem) {
+    .stage + .stage {
+      border-inline: 0;
+      border-top: 1px solid var(--line);
+    }
+    .stage + .stage::before {
+      content: '↓';
+      top: -0.85rem;
+      left: 2rem;
+    }
+    .abi {
+      display: block;
+    }
+  }
+</style>

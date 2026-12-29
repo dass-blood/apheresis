@@ -1,0 +1,83 @@
+---
+const { code, label } = Astro.props
+---
+
+<div class="command">
+  <code>{code}</code>
+  <button type="button" aria-label={'Copy ' + label}>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      width="17"
+      height="17"
+    >
+      <rect x="7" y="7" width="10" height="11" rx="1.5" />
+      <path d="M4.5 13H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v1.5" />
+    </svg>
+    <span aria-live="polite">Copy</span>
+  </button>
+</div>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.command button')) {
+    button.addEventListener('click', async () => {
+      const code = button.previousElementSibling!
+      const status = button.querySelector('span')!
+      try {
+        await navigator.clipboard.writeText(code.textContent!)
+        status.textContent = 'Copied'
+      } catch {
+        window.getSelection()?.selectAllChildren(code)
+        status.textContent = 'Selected'
+      }
+      setTimeout(() => {
+        status.textContent = 'Copy'
+      }, 2200)
+    })
+  }
+</script>
+<style>
+  .command {
+    display: flex;
+    gap: 1rem;
+    align-items: start;
+    justify-content: space-between;
+  }
+  code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.75;
+    padding-top: 0.2rem;
+  }
+  button {
+    font: 500 0.825rem var(--display);
+    padding: 0.4rem 0.65rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #7abda526;
+  }
+  @media (max-width: 36rem) {
+    code {
+      font-size: 0.78rem;
+    }
+    .command {
+      gap: 0.4rem;
+    }
+    button {
+      flex-direction: column;
+      padding: 0.3rem;
+      font-size: 0.72rem;
+    }
+  }
+</style>

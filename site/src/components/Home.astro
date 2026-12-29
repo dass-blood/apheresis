@@ -1,0 +1,144 @@
+---
+import Blueprint from './Blueprint.astro'
+import Command from './Command.astro'
+import Explorer from './Explorer.astro'
+import { Icon } from '@astrojs/starlight/components'
+const base = import.meta.env.BASE_URL
+const installs = [
+  [
+    'npm',
+    'npm install --save-dev github:dass-blood/apheresis',
+    'Run npx apheresis --version in your project.',
+  ],
+  [
+    'Standalone',
+    'tar -xzf apheresis-0.1.0-linux-x86_64.tar.gz\n./apheresis-0.1.0-linux-x86_64/bin/apheresis --version',
+    'Download the Linux x64 archive first. It includes Node.',
+  ],
+  [
+    'From source',
+    'git clone https://github.com/dass-blood/apheresis\ncd apheresis\nnpm ci\nnode bin/apheresis.js --version',
+    'Run the CLI directly from the checkout.',
+  ],
+]
+const tasks = [
+  [
+    'code-branch',
+    'Bind a WIT world',
+    'Turn imports and exports into Blood services and implement the guest layer.',
+    'concepts/bindings/',
+  ],
+  [
+    'puzzle',
+    'Package core Wasm',
+    'Check the module against its world and encode a WASI 0.2 component.',
+    'concepts/componentization/',
+  ],
+  [
+    'document',
+    'Call from TypeScript',
+    'Map the host logger, type-check a call and handle an order error.',
+    'guides/hosts/',
+  ],
+] as const
+---
+
+<div class="home">
+  <div class="intro">
+    <div>
+      <div class="eyebrow">
+        <i></i> apheresis &nbsp;/&nbsp; v0.1.0
+      </div>
+      <h1 id="_top" tabindex="-1">
+        WebAssembly
+        <br />
+        components <em>for Blood</em>
+      </h1>
+      <p>Turn a WIT world and a Blood package into a WASI 0.2 component with a typed JavaScript API.</p>
+      <div class="actions">
+        <a href={base + 'quickstart/'}>
+          Quick start <Icon name="right-arrow" size="1.25rem" />
+        </a>
+        <a href={base + 'reference/cli/'}>
+          <Icon name="open-book" size="1.12rem" /> CLI reference
+        </a>
+      </div>
+    </div>
+    <Blueprint />
+  </div>
+  <div class="terminal">
+    <div class="term-head">
+      <span>examples/inventory</span>
+      <a href={base + 'installation/'}>Build prerequisites ↗</a>
+    </div>
+    <Command
+      label="build command"
+      code="apheresis build --wit wit -o dist/inventory.wasm --js dist --map example:inventory/log@0.1.0=../log.js"
+    />
+    <div class="result">
+      <span>Output excerpt</span>
+      <code>wrote 8 files to dist</code>
+    </div>
+  </div>
+  <Explorer />
+  <section class="install" data-switch>
+    <div class="section-head">
+      <h2>Install apheresis</h2>
+      <div role="group" aria-label="Install method">
+        {installs.map(([name], i) => (
+          <button type="button" data-choice aria-pressed={i === 0} aria-controls={'method-' + i}>
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+    <p>
+      Use Node 20.19+ on 20.x or 22.12+ for npm and source installs. To build Blood packages, add Blood
+      0.0.25, Clang and a matching wasm-ld.
+    </p>
+    {installs.map(([name, code, hint], i) => (
+      <div data-panel id={'method-' + i} hidden={i !== 0}>
+        <div class="install-code">
+          <Command code={code} label={name + ' commands'} />
+        </div>
+        <p>
+          {hint} <a href={base + (i === 1 ? 'installation/#use-a-standalone-archive' : 'installation/')}>Installation instructions →</a>
+        </p>
+      </div>
+    ))}
+  </section>
+  <section>
+    <h2>Work with a component</h2>
+    <div class="stages tasks">
+      {tasks.map(([icon, title, body, path]) => (
+        <a href={base + path}>
+          <Icon name={icon} size="1.6rem" />
+          <h3>{title} ↗</h3>
+          <p>{body}</p>
+        </a>
+      ))}
+    </div>
+  </section>
+  <section class="support">
+    <div class="eyebrow">Compatibility &nbsp;/&nbsp; 29 Dec 2026</div>
+    <p>
+      CI runs unit tests on Linux, macOS and Windows across x64 and arm64. Blood 0.0.25 builds run on Linux
+      x64 and arm64, macOS arm64 and Windows x64.
+    </p>
+    <a href={base + 'compatibility/platforms/'}>Check your platform →</a>
+  </section>
+</div>
+<script>
+  for (const group of document.querySelectorAll('[data-switch]')) {
+    const choices = group.querySelectorAll('button[data-choice]')
+    const panels = group.querySelectorAll<HTMLElement>('[data-panel]')
+    choices.forEach((choice, index) => {
+      choice.addEventListener('click', () => {
+        choices.forEach((item, i) => item.setAttribute('aria-pressed', String(i === index)))
+        panels.forEach((panel, i) => {
+          panel.hidden = i !== index
+        })
+      })
+    })
+  }
+</script>
