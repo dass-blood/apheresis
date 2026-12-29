@@ -31,11 +31,13 @@ export class Lexer {
   next() {
     const token = this.peek()
     this.peeked = null
+    // Docs belong to the item that starts right after them, not to a later one.
+    this.docs = []
     this.pos = token.end
     return token
   }
 
-  /** Doc comments seen since the last call, as an array of lines. */
+  /** Doc comments right before the next token, as an array of lines. */
   takeDocs() {
     this.peek()
     const docs = this.docs
@@ -92,7 +94,11 @@ export class Lexer {
       const m = re.exec(this.text)
       if (m) {
         const escaped = m[0][0] === '%'
-        return { type, value: escaped ? m[0].slice(1) : m[0], escaped, start, end: re.lastIndex }
+        const value = escaped ? m[0].slice(1) : m[0]
+        if (value.split('-').some((w) => /[a-z]/.test(w) && /[A-Z]/.test(w))) {
+          throw new WitError(`\`${value}\` mixes upper and lower case in one word`, this.source, start)
+        }
+        return { type, value, escaped, start, end: re.lastIndex }
       }
     }
     const p = PUNCT.find((p) => this.text.startsWith(p, start))
@@ -129,6 +135,18 @@ export class Lexer {
       } else return
     }
   }
+}
+
+/**
+ * Claim `name` in `taken`, a map this function fills. WIT compares names without
+ * case and dashes, so `a-b`, `ab` and `AB` can't sit next to each other.
+ */
+export function claim(taken, name, source, at) {
+  const key = name.toLowerCase().replaceAll('-', '')
+  const old = taken.get(key)
+  if (old === name) throw new WitError(`\`${name}\` is defined twice`, source, at)
+  if (old) throw new WitError(`\`${name}\` is too close to \`${old}\`: WIT ignores case and dashes when it compares names`, source, at)
+  taken.set(key, name)
 }
 
 export function describe(token) {

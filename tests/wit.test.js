@@ -77,6 +77,31 @@ test('include merges worlds and applies renames', () => {
   assert.deepEqual([...w.exports.keys()], ['run'])
 })
 
+test('include brings types along, under their new name', () => {
+  const w = loadWitSource(`
+    package a:b;
+    interface t { record far { x: u32 } }
+    world base { use t.{far}; record point { x: u32 } import f: func(p: point, q: far); }
+    world w { include base with { point as dot } export g: func(); }`).world('w')
+  assert.deepEqual(w.types.map((t) => t.name), ['dot'])
+  const [p, q] = w.imports.get('f').func.params
+  assert.equal(p.type.owner, w)
+  assert.equal(q.type.owner.id, 'a:b/t')
+  assert.match(generate(w).code, /pub struct Dot \{[^]*fn f\(p: Dot, q: bindings\.t\.Far\);/)
+})
+
+test('docs stay with the item they precede', () => {
+  const { types, funcs } = world(`
+    package a:b;
+    interface i {
+      enum e { a, /// after the last case
+      }
+      f: func(x: e);
+    }
+    world w { export i; }`).exports.get('a:b/i').iface
+  assert.deepEqual([types[0].docs, funcs[0].docs], [[], []])
+})
+
 test('nested packages in one file', () => {
   const w = world(`
     package a:b;
@@ -106,6 +131,27 @@ test('errors point at the source', () => {
   fails('package a:b;\ninterface i { record r { x: u8, x: u8 } }', /`x` is defined twice/)
   fails('package a:b;\nworld w { import x:y/z; }', /package x:y was not found; put it in `deps\/`/)
   fails('interface i {}', /no `package` declaration/)
+  assert.throws(() => world('package a:b { world w {} }'), /only has nested packages/)
+})
+
+test('names have to differ by more than case and dashes', () => {
+  // wasm-tools refuses all of these, so find out before `blood build` does.
+  const close = /`ab` is too close to `a-b`/
+  fails('package a:b; interface i { record r { a-b: u8, ab: u8 } }', close)
+  fails('package a:b; interface i { f: func(a-b: u8, ab: u8); }', close)
+  fails('package a:b; interface i { type a-b = u8; ab: func(); } world w { import i; }', close)
+  fails('package a:b; world w { import a-b: func(); import ab: func(); }', close)
+  fails('package a:b; world w { type a-b = u8; import ab: func(); }', close)
+  fails('package a:b; interface i { f: func(a: u8, a: u8); }', /`a` is defined twice/)
+  fails('package a:b; world w { import fooBar: func(); }', 'test.wit:1:31: `fooBar` mixes upper and lower case in one word')
+  world('package a:b; world w { import f: func(); export f: func(); }')
+})
+
+test('include refuses clashes and renames that match nothing', () => {
+  const include = (body) => () => loadWitSource(`package a:b; world base { record r { x: u8 } import f: func(); } world w { ${body} }`).world('w')
+  assert.throws(include('include base with { g as h }'), /world `base` has no `g` to rename/)
+  assert.throws(include('include base; record r { y: u8 }'), /`r` is defined twice/)
+  assert.throws(include('include base; import f: func();'), /`f` is defined twice/)
 })
 
 test('CRLF files give the same bindings as LF files', async (t) => {

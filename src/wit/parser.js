@@ -1,4 +1,4 @@
-import { Lexer, describe } from './lexer.js'
+import { Lexer, claim, describe } from './lexer.js'
 
 export const PRIMITIVES = new Set([
   'bool', 's8', 's16', 's32', 's64', 'u8', 'u16', 'u32', 'u64', 'f32', 'f64', 'char', 'string',
@@ -216,9 +216,12 @@ class Parser {
   params() {
     const { lex } = this
     const params = []
+    const taken = new Map()
     lex.expect('(')
     while (!lex.eat(')')) {
+      const at = lex.peek().start
       const name = lex.id('a parameter name')
+      claim(taken, name, this.source, at)
       lex.expect(':')
       params.push({ name, type: this.type() })
       if (!lex.at(')')) lex.expect(',')
@@ -291,13 +294,14 @@ class Parser {
   members(one) {
     const { lex } = this
     const out = []
+    const taken = new Map()
     lex.expect('{')
     while (!lex.eat('}')) {
       const docs = lex.takeDocs()
       this.gates()
       const at = lex.peek().start
       const item = one(docs)
-      if (out.some((o) => o.name === item.name)) throw lex.error(`\`${item.name}\` is defined twice`, at)
+      claim(taken, item.name, this.source, at)
       out.push(item)
       if (!lex.at('}')) lex.expect(',')
     }

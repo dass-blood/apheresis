@@ -55,6 +55,14 @@ test('exactly 16 flat parameters stay flat, 17 spill', async (t) => {
   await compare(wit, 'w')
 })
 
+test('a world made of included ones', async (t) => {
+  const wit = join(await tempDir(t), 'w.wit')
+  await writeFile(wit, `package a:b;
+    world base { record point { x: u32, y: f64 } import f: func(p: point) -> point; export g: func(p: point); }
+    world w { include base with { point as dot, f as h } record extra { s: string } import i: func(e: extra); }`)
+  await compare(wit, 'w')
+})
+
 test('sizes and alignment', () => {
   const prim = (name) => ({ kind: 'prim', name })
   const record = (...types) => ({ kind: 'record', fields: types.map((t, i) => ({ name: `f${i}`, type: prim(t) })) })

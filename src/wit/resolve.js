@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { ApheresisError, WitError } from '../errors.js'
+import { claim } from './lexer.js'
 import { parseWit } from './parser.js'
 
 /**
@@ -30,7 +31,7 @@ export function loadWitSource(text, file = '<wit>') {
 
 const parseFile = (path) => parseWit(readFileSync(path, 'utf8'), path)
 const witFiles = (dir) =>
-  readdirSync(dir).filter((f) => f.endsWith('.wit')).sort().map((f) => parseFile(join(dir, f)))
+  readdirSync(dir).filter((f) => f.endsWith('.wit') && !statSync(join(dir, f)).isDirectory()).sort().map((f) => parseFile(join(dir, f)))
 
 export const packageKey = ({ namespace, name, version }) => `${namespace}:${name}${version ? `@${version}` : ''}`
 
@@ -67,9 +68,9 @@ function resolvePackages(groups) {
       if (files === groups[0]) root = pkg
     }
   }
-  // A file made only of nested packages: the last one is the root.
-  root ??= [...packages.values()].at(-1)
-  if (!root) throw new ApheresisError('the WIT input is empty')
+  if (!root) {
+    throw new ApheresisError(packages.size ? 'the WIT input only has nested packages; it needs a `package ns:name;` line of its own' : 'the WIT input is empty')
+  }
   return new Resolver(packages, root)
 }
 
@@ -105,43 +106,64 @@ class Resolver {
     if (stack.includes(item)) throw new WitError(`world \`${item.name}\` includes itself`, item.source, item.at)
     const world = {
       kind: 'world', name: item.name, pkg: item.pkg.id, id: qualify(item.pkg.id, item.name), docs: item.docs,
-      imports: new Map(), exports: new Map(), types: [],
+      imports: new Map(), exports: new Map(), types: [], typeNames: new Map(),
     }
-    for (const { path, renames } of item.includes) {
-      const target = this.#lookup(path, item, 'world')
-      const included = this.#world(target, [...stack, item])
-      for (const direction of ['imports', 'exports']) {
-        for (const [key, entry] of included[direction]) {
-          const to = renames.find((r) => r.from === key)?.to
-          this.#addExtern(world[direction], to ?? key, to ? { ...entry, name: to } : entry, item)
-        }
-      }
-    }
-    const scope = this.#typeScope(item, world)
+    // Plain names in use. Types live on the import side.
+    const taken = { imports: new Map(), exports: new Map() }
+    for (const include of item.includes) this.#include(include, world, taken, item, stack)
+    const scope = this.#typeScope(item, world, taken.imports)
+    for (const [name, def] of scope) world.typeNames.set(name, def)
     for (const direction of ['imports', 'exports']) {
+      const add = (entry, at) => this.#addExtern(world[direction], taken[direction], entry, item.source, at)
       for (const ext of item[direction]) {
         if (ext.kind === 'interface') {
           const iface = this.#interface(this.#lookup(ext.path, item, 'interface'))
-          this.#addExtern(world[direction], iface.id, { kind: 'interface', name: iface.id, iface }, ext, item.source)
+          add({ kind: 'interface', name: iface.id, iface }, ext.at)
         } else if (ext.kind === 'inline') {
           const iface = this.#buildInterface({ ...ext, pkg: item.pkg, source: item.source, scope: item.scope }, ext.name, true)
-          this.#addExtern(world[direction], ext.name, { kind: 'interface', name: ext.name, iface }, ext, item.source)
+          add({ kind: 'interface', name: ext.name, iface }, ext.at)
         } else {
-          this.#addExtern(world[direction], ext.name, { kind: 'func', name: ext.name, func: this.#func(ext, scope, item) }, ext, item.source)
+          add({ kind: 'func', name: ext.name, func: this.#func(ext, scope, item) }, ext.at)
         }
       }
     }
     return world
   }
 
-  #addExtern(map, key, entry, item, source = item.source) {
-    const old = map.get(key)
-    if (old) {
-      // Importing the same interface twice, usually through an include, is fine.
-      if (entry.kind === 'interface' && old.iface === entry.iface) return
-      throw new WitError(`\`${key}\` is listed twice`, source, item.at)
+  /** Copy another world into `world`. `with` renames plain names, never `ns:pkg/iface`. */
+  #include({ path, renames }, world, taken, item, stack) {
+    const target = this.#lookup(path, item, 'world')
+    const included = this.#world(target, [...stack, item])
+    const unused = new Set(renames.map((r) => r.from))
+    const renamed = (name) => {
+      unused.delete(name)
+      return renames.find((r) => r.from === name)?.to ?? name
     }
-    map.set(key, entry)
+    for (const [from, def] of included.typeNames) {
+      const name = renamed(from)
+      claim(taken.imports, name, item.source, path.at)
+      world.typeNames.set(name, def)
+      // Every inclusion resolves its own copy, so this one can move in. What
+      // the other world got through `use` stays with its interface.
+      if (def.owner === included) {
+        Object.assign(def, { name, owner: world })
+        world.types.push(def)
+      }
+    }
+    for (const direction of ['imports', 'exports']) {
+      for (const entry of included[direction].values()) {
+        this.#addExtern(world[direction], taken[direction], { ...entry, name: renamed(entry.name) }, item.source, path.at)
+      }
+    }
+    for (const name of unused) throw new WitError(`world \`${target.name}\` has no \`${name}\` to rename`, item.source, path.at)
+  }
+
+  #addExtern(map, taken, entry, source, at) {
+    if (entry.name.includes(':')) {
+      // Importing the same interface twice, usually through an include, is fine.
+      if (map.has(entry.name)) return
+    } else claim(taken, entry.name, source, at)
+    map.set(entry.name, entry)
   }
 
   #lookup(path, from, kind) {
@@ -174,29 +196,30 @@ class Resolver {
 
   #buildInterface(item, id, inline) {
     const iface = { kind: 'interface', name: item.name, id, pkg: item.pkg.id, inline, docs: item.docs, types: [], funcs: [] }
-    const scope = this.#typeScope(item, iface)
+    const taken = new Map()
+    const scope = this.#typeScope(item, iface, taken)
     for (const f of item.funcs) {
-      if (iface.funcs.some((o) => o.name === f.name) || scope.has(f.name)) throw new WitError(`\`${f.name}\` is defined twice`, item.source, f.at)
+      claim(taken, f.name, item.source, f.at)
       iface.funcs.push(this.#func(f, scope, item))
     }
     return iface
   }
 
   /** Bind every type name visible in `item`, resolving definitions in dependency order. */
-  #typeScope(item, owner) {
+  #typeScope(item, owner, taken) {
     const scope = new Map()
     for (const use of item.uses) {
       const from = this.#interface(this.#lookup(use.path, item, 'interface'))
       for (const { name, as, at } of use.names) {
         const def = from.scope.get(name)
         if (!def) throw new WitError(`${from.id} has no type \`${name}\``, item.source, at)
-        if (scope.has(as)) throw new WitError(`\`${as}\` is defined twice`, item.source, at)
+        claim(taken, as, item.source, at)
         scope.set(as, def)
       }
     }
     const pending = new Map()
     for (const t of item.types) {
-      if (pending.has(t.name) || scope.has(t.name)) throw new WitError(`\`${t.name}\` is defined twice`, item.source, t.at)
+      claim(taken, t.name, item.source, t.at)
       pending.set(t.name, t)
     }
     const active = new Set()

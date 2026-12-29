@@ -8,14 +8,18 @@ const RESERVED = new Set(
    namespace priv recur region requires return self struct test true while`.split(/\s+/),
 )
 
-const raw = (id) => (RESERVED.has(id) ? `r#${id}` : id)
+export const isReserved = (id) => RESERVED.has(id)
+
+const raw = (id) => (isReserved(id) ? `r#${id}` : id)
 
 /** `unit-price` -> `unit_price` */
 export const snake = (name) => raw(name.toLowerCase().replaceAll('-', '_'))
 
-/** `unit-price` -> `UnitPrice`; `HTTP-status` -> `HttpStatus` */
-export const camel = (name) =>
-  name.split('-').map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('')
+/** `unit-price` -> `UnitPrice`; `HTTP-status` -> `HttpStatus`. Blood refuses to declare `Self`, even as `r#Self`. */
+export const camel = (name) => {
+  const id = name.split('-').map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('')
+  return id === 'Self' ? 'Self_' : id
+}
 
 /**
  * Blood only accepts C identifiers in `@export` and `extern service`, so
