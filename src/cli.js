@@ -7,6 +7,7 @@ import { ApheresisError } from './errors.js'
 import { VERSION } from './version.js'
 import { generate } from './codegen.js'
 import { linkerEnv } from './linker.js'
+import { isReserved } from './names.js'
 import { loadWit } from './wit/resolve.js'
 
 const USAGE = `apheresis ${VERSION}: WIT bindings and components for Blood
@@ -36,10 +37,10 @@ const JS_OPTIONS = {
   instantiation: { type: 'string' },
 }
 const COMMON = {
-  wit: { type: 'string' },
   world: { type: 'string' },
   output: { type: 'string', short: 'o' },
 }
+const COMPONENT = { ...COMMON, ...JS_OPTIONS, wit: { type: 'string' } }
 
 export async function main(argv) {
   const [command, ...rest] = argv
@@ -79,7 +80,7 @@ function bindgen(args) {
   const { values, positionals } = parse(args, { ...COMMON, namespace: { type: 'string' }, guest: { type: 'string' } }, [1, 1])
   const out = need(values.output, '-o OUT.blood')
   for (const flag of ['namespace', 'guest']) {
-    if (values[flag] && !NAMESPACE.test(values[flag])) throw new ApheresisError(`--${flag}: \`${values[flag]}\` is not a Blood namespace`)
+    if (values[flag] && (!NAMESPACE.test(values[flag]) || values[flag].split('.').some(isReserved))) throw new ApheresisError(`--${flag}: \`${values[flag]}\` is not a Blood namespace`)
   }
   const world = loadWit(positionals[0]).world(values.world)
   const { code, warnings, layers } = generate(world, {
@@ -94,36 +95,49 @@ function bindgen(args) {
 }
 
 async function componentizeCommand(args) {
-  const { values, positionals } = parse(args, { ...COMMON, ...JS_OPTIONS }, [1, 1])
-  await finish(readFileSync(positionals[0]), values)
+  const { values, positionals } = parse(args, COMPONENT, [1, 1])
+  const plan = check(values)
+  await finish(readFileSync(positionals[0]), plan)
 }
 
 async function build(args) {
-  const { values, positionals } = parse(args, { ...COMMON, ...JS_OPTIONS, dev: { type: 'boolean' } }, [0, 1])
-  need(values.wit, '--wit WIT')
-  need(values.output, '-o OUT.wasm')
+  const { values, positionals } = parse(args, { ...COMPONENT, dev: { type: 'boolean' } }, [0, 1])
+  const plan = check(values)
   const dir = positionals[0] ?? '.'
-  const manifest = readFileSync(join(dir, 'package.blood'), 'utf8')
-  const name = /\bname:\s*"([^"]+)"/.exec(manifest)?.[1]
+  const name = packageName(readFileSync(join(dir, 'package.blood'), 'utf8'))
   if (!name) throw new ApheresisError(`${join(dir, 'package.blood')} has no name`)
   const tmp = mkdtempSync(join(tmpdir(), 'apheresis-'))
   try {
     const core = join(tmp, 'core.wasm')
     const flags = ['build', name, '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', core, ...(values.dev ? ['--dev'] : [])]
-    const { status, error } = spawnSync('blood', flags, {
-      cwd: dir,
-      stdio: ['ignore', 2, 2],
-      env: { ...process.env, ...linkerEnv(tmp) },
-    })
+    const env = { ...process.env, ...linkerEnv(tmp) }
+    // Ctrl-C reaches `blood` too. Outlive it, or nobody removes `tmp`.
+    const stay = () => {}
+    process.on('SIGINT', stay)
+    const { status, signal, error } = spawnSync('blood', flags, { cwd: dir, stdio: ['ignore', 2, 2], env })
+    process.off('SIGINT', stay)
+    if (signal) throw new ApheresisError(`\`blood build\` was stopped by ${signal}`)
     if (error) throw new ApheresisError(error.code === 'ENOENT' ? '`blood` is not on PATH' : error.message)
     if (status !== 0) throw new ApheresisError('`blood build` failed')
-    await finish(readFileSync(core), values)
+    await finish(readFileSync(core), plan)
   } finally {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 
-async function finish(core, values) {
+/** The `name` of `Package { .. }` itself, not one in a comment or in a `Dep` inside it. */
+export function packageName(manifest) {
+  let depth = 0
+  for (const [token, name] of manifest.matchAll(/\/\/.*|\bname\s*:\s*"([^"]+)"|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+    if (name && depth === 1) return name
+    if (token === '{' || token === '[') depth++
+    if (token === '}' || token === ']') depth--
+  }
+  return null
+}
+
+/** Everything that can be wrong with the options and the WIT, before the slow part. */
+function check(values) {
   const witPath = need(values.wit, '--wit WIT')
   const out = need(values.output, '-o OUT.wasm')
   if (values.instantiation && !['async', 'sync'].includes(values.instantiation)) throw new ApheresisError('--instantiation takes `async` or `sync`')
@@ -132,15 +146,18 @@ async function finish(core, values) {
     if (at < 1) throw new ApheresisError(`--map expects SPEC=TARGET, got \`${m}\``)
     return [m.slice(0, at), m.slice(at + 1)]
   }))
-  const world = loadWit(witPath).world(values.world)
+  return { out, witPath, map, world: loadWit(witPath).world(values.world), js: values.js, name: values.name, instantiation: values.instantiation }
+}
+
+async function finish(core, { out, witPath, map, world, js, name, instantiation }) {
   // wasm-tools takes a while to compile, so bindgen never loads it.
   const { componentize, toJs } = await import('./componentize.js')
   const component = await componentize(core, { world, witPath })
   write(out, component)
   console.error(`wrote ${out} (${component.length} bytes)`)
-  if (values.js) {
-    const files = await toJs(component, { name: values.name ?? world.name, map, instantiation: values.instantiation })
-    for (const [name, data] of Object.entries(files)) write(join(values.js, name), data)
-    console.error(`wrote ${Object.keys(files).length} files to ${values.js}`)
+  if (js) {
+    const files = await toJs(component, { name: name ?? world.name, map, instantiation })
+    for (const [file, data] of Object.entries(files)) write(join(js, file), data)
+    console.error(`wrote ${Object.keys(files).length} files to ${js}`)
   }
 }
