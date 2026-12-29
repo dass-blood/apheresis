@@ -46,6 +46,10 @@ builds for, such as Intel Macs and Windows on ARM.
 Node included, for x64 and arm64 on Linux (glibc), macOS and Windows. Unpack one
 and put its `bin` folder on your PATH.
 
+For a coding agent, `npx skills add dass-blood/apheresis` installs
+[`skills/apheresis/SKILL.md`](skills/apheresis/SKILL.md), a one-page reference
+for the workflow, the type mapping and the limits.
+
 ## Use
 
 Start from a world:
