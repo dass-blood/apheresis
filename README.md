@@ -11,6 +11,8 @@
   <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.25"><img src="https://img.shields.io/badge/blood-0.0.25-b91c1c" alt="Blood 0.0.25"></a>
 </p>
 
+# <img src="assets/icon.png" width="36" height="36" align="absmiddle" alt=""> apheresis
+
 WIT bindings and WASI 0.2 components for [Blood](https://github.com/anomalyco/blood).
 
 Blood compiles to core wasm. To call it with strings, records and results you
