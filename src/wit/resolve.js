@@ -152,7 +152,11 @@ class Resolver {
     }
     for (const direction of ['imports', 'exports']) {
       for (const entry of included[direction].values()) {
-        this.#addExtern(world[direction], taken[direction], { ...entry, name: renamed(entry.name) }, item.source, path.at)
+        const name = renamed(entry.name)
+        // Inline interfaces belong to this inclusion. Keep type owners and
+        // generated namespaces in sync with the external name.
+        if (entry.iface?.inline) Object.assign(entry.iface, { name, id: name })
+        this.#addExtern(world[direction], taken[direction], { ...entry, name }, item.source, path.at)
       }
     }
     for (const name of unused) throw new WitError(`world \`${target.name}\` has no \`${name}\` to rename`, item.source, path.at)

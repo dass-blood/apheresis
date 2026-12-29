@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { join } from 'node:path'
 import { generate, loadWit, loadWitSource } from '../src/index.js'
+import { toolPath } from '../src/componentize.js'
 import { ROOT, tempDir } from './helpers.js'
 
 const world = (text) => loadWitSource(text, 'test.wit').world()
@@ -162,4 +163,30 @@ test('CRLF files give the same bindings as LF files', async (t) => {
     return generate(loadWit(join(dir, 'w.wit')).world()).code
   }
   assert.equal(await bindings(lf.replaceAll('\n', '\r\n')), await bindings(lf))
+})
+
+test('renaming an included inline interface also renames its generated namespace', () => {
+  const wit = loadWitSource(`
+    package a:b;
+    world base { export foo: interface { f: func(); } }
+    world w { include base with { foo as bar } export foo: interface { g: func(); } }`)
+  const w = wit.world('w')
+  const renamed = w.exports.get('bar').iface
+  assert.equal(renamed.name, 'bar')
+  assert.equal(renamed.id, 'bar')
+  assert.equal(wit.world('base').exports.get('foo').iface.id, 'foo')
+  const { code } = generate(w)
+  assert.match(code, /guest\.Bar/)
+  assert.match(code, /guest\.Foo/)
+})
+
+test('WIT directories ignore subdirectories ending in .wit', async (t) => {
+  const dir = await tempDir(t)
+  await mkdir(join(dir, 'ignore.wit'))
+  await writeFile(join(dir, 'world.wit'), 'package a:b; world w {}')
+  assert.equal(loadWit(dir).world().name, 'w')
+})
+
+test('the component tools receive namespaced UNC paths', { skip: process.platform !== 'win32' }, () => {
+  assert.equal(toolPath('\\\\server\\share\\world.wit'), '//?/UNC/server/share/world.wit')
 })
