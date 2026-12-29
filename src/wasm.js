@@ -30,10 +30,18 @@ class Reader {
     return this.bytes.subarray(this.pos, (this.pos += n))
   }
   name() {
-    return new TextDecoder('utf-8', { fatal: true }).decode(this.take(this.u32()))
+    const bytes = this.take(this.u32())
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      throw new ApheresisError('malformed name in wasm module')
+    }
   }
   vec(one) {
-    return Array.from({ length: this.u32() }, one)
+    // The count comes from the file, so don't allocate for it up front.
+    const out = []
+    for (let n = this.u32(); n > 0; n--) out.push(one())
+    return out
   }
   limits() {
     const flags = this.byte()
@@ -79,20 +87,24 @@ export function parseModule(bytes) {
     const val = () => VALTYPES[r.byte()] ?? 'unknown'
     return { params: r.vec(val), results: r.vec(val) }
   })
+  const typeAt = (index) => {
+    if (!types[index]) throw new ApheresisError('malformed wasm module: a function has no type')
+    return types[index]
+  }
   const imports = read(IMPORT, (r) => {
     const module = r.name()
     const name = r.name()
     const kind = r.byte()
     const start = r.pos
     let type = null
-    if (kind === 0) type = types[r.u32()]
+    if (kind === 0) type = typeAt(r.u32())
     else if (kind === 1) { r.byte(); r.limits() }
     else if (kind === 2) r.limits()
     else if (kind === 3) { r.byte(); r.byte() }
     else { r.byte(); r.u32() }
     return { module, name, kind: KINDS[kind], type, tail: [kind, ...r.bytes.subarray(start, r.pos)] }
   })
-  const funcs = [...imports.filter((i) => i.kind === 'func').map((i) => i.type), ...read(FUNCTION, (r) => types[r.u32()])]
+  const funcs = [...imports.filter((i) => i.kind === 'func').map((i) => i.type), ...read(FUNCTION, (r) => typeAt(r.u32()))]
   const exports = read(EXPORT, (r) => {
     const name = r.name()
     const kind = r.byte()

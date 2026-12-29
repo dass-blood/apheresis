@@ -31,7 +31,7 @@ class Generator {
     this.abi = `${base}.abi`
     this.warnings = []
     this.helpers = new Map() // `load:<type key>` -> function name
-    this.helperNames = new Set()
+    this.functions = new Set(RUNTIME_FUNCTIONS) // names taken in the abi namespace
     this.queue = []
     this.bulk = { in: new Set(), out: new Set() }
     this.namespaces = this.#assignNamespaces()
@@ -78,17 +78,35 @@ class Generator {
 
   #funcTypes = (f) => [...f.params.map((p) => p.type), f.result].filter(Boolean)
 
+  /** `Host` and `Guest` are our services, and Blood insists that `String` is spelled `str`. */
   #typeName(def) {
     const name = camel(def.name)
-    return name === 'Host' || name === 'Guest' ? `${name}_` : name
+    return ['Host', 'Guest', 'String'].includes(name) ? `${name}_` : name
+  }
+
+  /** A parameter called like a namespace the generated code uses would hide it. */
+  #param(name) {
+    const id = snake(name)
+    return id === 'std' || id === this.base.split('.')[0] ? `${id}__` : id
+  }
+
+  /** `want`, or `want_2` and so on if the abi namespace already has that function. */
+  #claim(want) {
+    let name = want
+    for (let i = 2; this.functions.has(name); i++) name = `${want}_${i}`
+    this.functions.add(name)
+    return name
+  }
+
+  /** A prelude name as seen from namespace `ns`, where a WIT type may have taken it. */
+  #std(name, ns) {
+    const owner = [...this.namespaces].find(([, n]) => n === ns)?.[0]
+    return owner?.types.some((d) => d.kind !== 'alias' && this.#typeName(d) === name) ? `std.${name}` : name
   }
 
   /** Blood spelling of a type as seen from namespace `ns`. */
   ty(t, ns) {
-    const std = (name) => {
-      const owner = [...this.namespaces].find(([, n]) => n === ns)?.[0]
-      return owner?.types.some((d) => d.kind !== 'alias' && this.#typeName(d) === name) ? `std.${name}` : name
-    }
+    const std = (name) => this.#std(name, ns)
     const unit = (x) => (x ? this.ty(x, ns) : '()')
     switch (t.kind) {
       case 'prim': return BLOOD_PRIM[t.name]
@@ -186,7 +204,7 @@ class Generator {
       return
     }
     const name = this.#typeName(def)
-    lines.push(...docs(def.docs), `@derive(${isCopy(def) ? 'Copy, ' : ''}Eq, Show)`)
+    lines.push(...docs(def.docs), `@derive(${[isCopy(def) && 'Copy', 'Eq', 'Show'].filter(Boolean).map((d) => this.#std(d, ns)).join(', ')})`)
     if (def.kind === 'record') {
       lines.push(`pub struct ${name} {`, ...def.fields.flatMap((f) => [...docs(f.docs, 1), `    pub ${snake(f.name)}: ${this.ty(f.type, ns)}`]), '}')
     } else if (def.kind === 'flags') {
@@ -202,7 +220,7 @@ class Generator {
   }
 
   #opHead(func, ns) {
-    const params = func.params.map((p) => `${snake(p.name)}: ${this.paramTy(p.type, ns)}`).join(', ')
+    const params = func.params.map((p) => `${this.#param(p.name)}: ${this.paramTy(p.type, ns)}`).join(', ')
     return `(${params})${func.result ? ` -> ${this.ty(func.result, ns)}` : ''}`
   }
 
@@ -230,7 +248,7 @@ class Generator {
       )
       // Locals end in `_`, which no WIT name can, so parameters never shadow them.
       const b = new Body(this, 'chain_', '_', `${this.abi}.`)
-      const params = func.params.map((p) => ({ type: p.type, expr: snake(p.name) }))
+      const params = func.params.map((p) => ({ type: p.type, expr: this.#param(p.name) }))
       let args
       if (sig.spill) {
         const { offsets, size: bytes } = layout(params.map((p) => p.type))
@@ -268,7 +286,7 @@ class Generator {
 
   #export({ module, name, func, owner, ns, layer }, hosts, hasRaw) {
     const sig = signature(func, 'export')
-    const ident = `${owner === this.world ? 'world' : ns.slice(this.base.length + 1)}_${name.replaceAll('-', '_')}`.replaceAll('r#', '')
+    const ident = this.#claim(`${owner === this.world ? 'world' : ns.slice(this.base.length + 1)}_${name.replaceAll('-', '_')}`.replaceAll('r#', ''))
     const b = new Body(this, 'chain', '', '')
     const inputs = sig.params.map((t, i) => `a${i}: ${CORE[t]}`)
     if (sig.spill) {
@@ -308,7 +326,7 @@ class Generator {
     ]
     if (sig.retptr) {
       out.push(
-        `@export("${postSymbol(module, name)}") pub fn ${ident}__post(ret: u32) {`,
+        `@export("${postSymbol(module, name)}") pub fn ${this.#claim(`${ident}__post`)}(ret: u32) {`,
         '    provide { Mem, std.Unsafe } { free_area(ret) }',
         '}',
       )
@@ -351,11 +369,8 @@ class Generator {
     const key = `${kind}:${this.ty(t, this.abi)}`
     let name = this.helpers.get(key)
     if (!name) {
-      const want = `${kind}_${this.#slug(t)}`
-      name = want
-      for (let i = 2; this.helperNames.has(name); i++) name = `${want}_${i}`
+      name = this.#claim(`${kind}_${this.#slug(t)}`)
       this.helpers.set(key, name)
-      this.helperNames.add(name)
       this.queue.push({ kind, t, name })
     }
     return name
@@ -661,6 +676,8 @@ pub fn lower_str(s: str, mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe
     }
 }
 `
+
+const RUNTIME_FUNCTIONS = [...RUNTIME.matchAll(/\bpub fn (\w+)[<(]/g)].map((m) => m[1])
 
 const docs = (lines, depth = 0) => (lines ?? []).map((l) => `${'    '.repeat(depth)}/// ${l}`.trimEnd())
 

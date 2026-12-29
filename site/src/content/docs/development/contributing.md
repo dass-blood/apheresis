@@ -41,4 +41,6 @@ npm run build
 npm run preview
 ```
 
+The `overrides` in `site/package.json` give SVGO 4.1.0 patched versions of css-select and css-what. Remove them once SVGO depends on those versions itself.
+
 Check a direct link and search the production preview. See the [test guide](../tests/) for package checks.

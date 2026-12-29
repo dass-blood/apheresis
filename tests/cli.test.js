@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { parse } from '@bytecodealliance/jco-transpile/wasm-tools'
+import { packageName } from '../src/cli.js'
 import { linkerEnv } from '../src/linker.js'
 import { ROOT, apheresis, apheresisOk, exec, ok, tempDir } from './helpers.js'
 
@@ -83,6 +87,7 @@ for (const [name, edit, message] of [
   ['a changed signature', (w) => w.replace('(param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1))', '(param i64)'), /wit_export__add is \(i64\) -> \(\), the world needs \(i32, i32\) -> \(i32\)/],
   ['an unknown import', (w) => w.replace('wit_import__tick', 'puts'), /imports env\.puts, which world `w` doesn't provide/],
   ['a WASI Preview 1 module', (w) => w.replace('"env" "wit_import__tick"', '"wasi_snapshot_preview1" "proc_exit"'), /build with --target wasm32-unknown-unknown/],
+  ['a global in place of a function', (w) => w.replace('(func (export "wit_export__add") (param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1)))', '(global (export "wit_export__add") i32 (i32.const 0))'), /wit_export__add is not a function, the world needs/],
   ['no allocator', (w) => w.replace('cabi_realloc', 'other'), /doesn't export cabi_realloc/],
 ]) {
   test(`componentize refuses ${name}`, async (t) => {
@@ -93,13 +98,76 @@ for (const [name, edit, message] of [
   })
 }
 
+test('a changed signature is reported once', async (t) => {
+  const { output } = await pack(await setup(t, GOOD.replace('(param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1))', '(param i64)')))
+  assert.doesNotMatch(output, /doesn't have/)
+})
+
+test('damaged modules get a plain message', async (t) => {
+  const dir = await setup(t)
+  for (const [bytes, message] of [
+    [[1, 5, 0xff, 0xff, 0xff, 0xff, 0x7f], /truncated wasm module/],
+    [[2, 7, 1, 2, 0xff, 0xfe, 0, 0, 0], /malformed name/],
+    [[2, 6, 1, 1, 97, 0, 0, 9], /a function has no type/],
+  ]) {
+    await writeFile(join(dir, 'bad.wasm'), Uint8Array.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...bytes]))
+    const { code, output } = await pack(dir, 'bad.wasm')
+    assert.equal(code, 1)
+    assert.match(output, message)
+    assert.doesNotMatch(output, /at .*\.js:/)
+  }
+})
+
+test('the package name comes from the package itself', () => {
+  assert.equal(packageName('Package { name: "app" }'), 'app')
+  assert.equal(packageName('// name: "old"\nPackage {\n    deps: [Dep { name: "csv", source: .Blood }]\n    name: "app"\n}\n'), 'app')
+  assert.equal(packageName('Package { homepage: "https://x.y/{", name: "app" }'), 'app')
+  assert.equal(packageName('Package { deps: [Dep { name: "csv" }] }'), null)
+})
+
+test('build checks its options before it runs Blood', async (t) => {
+  const dir = await setup(t)
+  await writeFile(join(dir, 'package.blood'), 'Package { name: "app" }')
+  for (const [args, message] of [
+    [['--wit', 'none.wit'], /none\.wit: no such file/],
+    [['--wit', 'w.wit', '--world', 'v'], /has no world `v`/],
+    [['--wit', 'w.wit', '--map', 'x'], /--map expects SPEC=TARGET/],
+  ]) {
+    // Without Blood on PATH, getting as far as running it would be another error.
+    const { code, output } = await exec(process.execPath, [join(ROOT, 'bin/apheresis.js'), 'build', '-o', 'x.wasm', ...args], dir, { ...process.env, PATH: dir, Path: dir })
+    assert.equal(code, 1)
+    assert.match(output, message)
+  }
+})
+
+test('Ctrl-C during a build leaves nothing behind', { skip: process.platform === 'win32' && 'needs POSIX signals', timeout: 20_000 }, async (t) => {
+  const dir = await setup(t)
+  await writeFile(join(dir, 'package.blood'), 'Package { name: "app" }')
+  await writeFile(join(dir, 'blood'), '#!/bin/sh\n: > started\nexec sleep 15\n', { mode: 0o755 })
+  await mkdir(join(dir, 'tmp'))
+  const env = { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, TMPDIR: join(dir, 'tmp') }
+  // Its own process group, so the signal reaches both processes as it would from a terminal.
+  const child = spawn(process.execPath, [join(ROOT, 'bin/apheresis.js'), 'build', '--wit', 'w.wit', '-o', 'x.wasm'], { cwd: dir, env, detached: true, stdio: ['ignore', 'ignore', 'pipe'] })
+  let output = ''
+  child.stderr.on('data', (d) => (output += d))
+  const closed = new Promise((resolve) => child.on('close', resolve))
+  while (!existsSync(join(dir, 'started'))) await sleep(20)
+  process.kill(-child.pid, 'SIGINT')
+  assert.equal(await closed, 1)
+  assert.match(output, /`blood build` was stopped by SIGINT/)
+  assert.deepEqual(await readdir(join(dir, 'tmp')), [])
+})
+
 test('bad input gets a plain message', async (t) => {
   const dir = await setup(t)
   for (const [args, message] of [
     [['frobnicate'], /unknown command `frobnicate`/],
     [['bindgen', 'w.wit'], /missing -o OUT\.blood/],
     [['bindgen', 'none.wit', '-o', 'x.blood'], /none\.wit: no such file/],
+    [['bindgen', 'w.wit', '-o', '.'], /EISDIR/],
+    [['bindgen', 'w.wit', '--wit', 'w.wit', '-o', 'x.blood'], /Unknown option '--wit'/],
     [['bindgen', 'w.wit', '-o', 'x.blood', '--guest', 'Not-ok'], /is not a Blood namespace/],
+    [['bindgen', 'w.wit', '-o', 'x.blood', '--guest', 'app.match'], /is not a Blood namespace/],
     [['bindgen', 'w.wit', '-o', 'x.blood', '--world', 'v'], /has no world `v` \(found: w\)/],
     [['componentize', 'w.wit', '--wit', 'w.wit', '-o', 'x.wasm'], /not a core wasm module/],
     [['componentize', 'core.wasm', '--wit', 'w.wit', '-o', 'x.wasm', '--map', 'x'], /--map expects SPEC=TARGET/],

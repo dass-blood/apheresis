@@ -1,12 +1,12 @@
 import { componentEmbed, componentNew } from '@bytecodealliance/jco-transpile/wasm-tools'
 import { transpileBytes } from '@bytecodealliance/jco-transpile'
-import { resolve } from 'node:path'
+import { resolve, toNamespacedPath } from 'node:path'
 import { ApheresisError } from './errors.js'
 import { linkTable } from './link.js'
 import { encodeModule, parseModule } from './wasm.js'
 import { VERSION } from './version.js'
 
-const show = (t) => `(${t.params.join(', ')}) -> (${t.results.join(', ')})`
+const show = (t) => (t ? `(${t.params.join(', ')}) -> (${t.results.join(', ')})` : 'not a function')
 const same = (a, b) => show(a) === show(b)
 
 /**
@@ -42,7 +42,7 @@ export function relink(bytes, world) {
     else exp.name = want.name
   }
   for (const exp of module.exports) {
-    if (/^wit_(export|post)__/.test(exp.name)) problems.push(`it exports ${exp.name}, which world \`${world.name}\` doesn't have`)
+    if (/^wit_(export|post)__/.test(exp.name) && !table.exports.has(exp.name)) problems.push(`it exports ${exp.name}, which world \`${world.name}\` doesn't have`)
   }
   for (const name of ['memory', 'cabi_realloc']) if (!byName.has(name)) problems.push(`it doesn't export ${name}`)
 
@@ -58,8 +58,8 @@ export function relink(bytes, world) {
   return encodeModule(module)
 }
 
-/** The path under which jco's tools find a host file. On Windows they only see `//?/C:/..`. */
-export const toolPath = (path) => (process.platform === 'win32' ? `//?/${resolve(path).replaceAll('\\', '/')}` : resolve(path))
+/** The path under which jco's tools find a host file. On Windows they only see `//?/C:/..` and `//?/UNC/server/..`. */
+export const toolPath = (path) => (process.platform === 'win32' ? toNamespacedPath(path).replaceAll('\\', '/') : resolve(path))
 
 /** Core module + world -> component bytes. `witPath` is the file or folder `world` came from. */
 export async function componentize(bytes, { world, witPath }) {

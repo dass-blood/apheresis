@@ -50,7 +50,7 @@ export type Result<T, E> = { tag: 'ok', val: T } | { tag: 'err', val: E };
 
 ## Names
 
-`unit-price` becomes `unit_price` in Blood and `unitPrice` in TypeScript. Blood types use UpperCamelCase and reserved identifiers get `r#`. A type named `Host` or `Guest` gains a trailing underscore to avoid the service name. Types derive `Eq`, `Show` and, where applicable, `Copy`.
+`unit-price` becomes `unit_price` in Blood and `unitPrice` in TypeScript. Blood types use UpperCamelCase and reserved identifiers get `r#`. Types that would be called `Host`, `Guest`, `Self` or `String` gain a trailing underscore, as does a `self` case. A parameter named `std` or like the root of `--namespace` gains two. Types derive `Eq`, `Show` and, where applicable, `Copy`.
 
 ## Unsupported forms
 
