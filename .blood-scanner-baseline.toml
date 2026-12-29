@@ -1,0 +1,23 @@
+# Accepted blood-scanner findings for generated WASI 0.2 Canonical ABI bindings
+# in the checked-in example and test fixture packages.
+
+[[suppress]]
+rule = "UNSAFE_CODE"
+path = "examples/inventory/src/bindings.blood"
+reason = "Generated WASI 0.2 Canonical ABI lifting/lowering and cabi_realloc glue; requires std.Unsafe linear-memory access inside wasm."
+owner = "Jacer Omri"
+expires = "2027-12-31"
+
+[[suppress]]
+rule = "FFI_SELF"
+path = "examples/inventory/package.blood"
+reason = "Declares generated WASI 0.2 Canonical ABI exports and wasm allocator symbols (wit_*, cabi_realloc, malloc/realloc/free/memcpy)."
+owner = "Jacer Omri"
+expires = "2027-12-31"
+
+[[suppress]]
+rule = "FFI_SELF"
+path = "tests/roundtrip/package.blood"
+reason = "Test fixture declaring generated WASI 0.2 Canonical ABI exports and wasm allocator symbols for round-trip tests."
+owner = "Jacer Omri"
+expires = "2027-12-31"
