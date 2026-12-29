@@ -73,7 +73,7 @@ test('the linker wrapper fails without a wasm-ld, and never runs itself', { time
   const env = { ...process.env, ...linkerEnv(await tempDir(t)) }
   if (saved) process.env.BLOOD_WASM_LD = saved
   for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key]
-  const { code, output } = await exec(env.BLOOD_WASM_LD, ['--version'], ROOT, { ...env, PATH: '' })
+  const { code, output } = await exec(env.BLOOD_WASM_LD, ['--version'], ROOT, { ...env, PATH: await tempDir(t) })
   assert.equal(code, 127, output)
   assert.match(output, /wasm-ld/)
 })
