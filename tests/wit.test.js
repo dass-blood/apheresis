@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { join } from 'node:path'
-import { loadWit, loadWitSource } from '../src/index.js'
-import { ROOT } from './helpers.js'
+import { generate, loadWit, loadWitSource } from '../src/index.js'
+import { ROOT, tempDir } from './helpers.js'
 
 const world = (text) => loadWitSource(text, 'test.wit').world()
 const fails = (text, message) => assert.throws(() => world(text), { name: 'WitError', message })
@@ -105,4 +106,14 @@ test('errors point at the source', () => {
   fails('package a:b;\ninterface i { record r { x: u8, x: u8 } }', /`x` is defined twice/)
   fails('package a:b;\nworld w { import x:y/z; }', /package x:y was not found; put it in `deps\/`/)
   fails('interface i {}', /no `package` declaration/)
+})
+
+test('CRLF files give the same bindings as LF files', async (t) => {
+  const lf = `package a:b;\n\n/// Counts things.\n/// Slowly.\ninterface i {\n    /**\n     * Adds.\n     */\n    add: func(a: u32) -> u32; // trailing\n}\nworld w { export i; }\n`
+  const dir = await tempDir(t)
+  const bindings = async (text) => {
+    await writeFile(join(dir, 'w.wit'), text)
+    return generate(loadWit(join(dir, 'w.wit')).world()).code
+  }
+  assert.equal(await bindings(lf.replaceAll('\n', '\r\n')), await bindings(lf))
 })

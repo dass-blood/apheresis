@@ -2,11 +2,11 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { ApheresisError } from './errors.js'
 import { VERSION } from './version.js'
 import { generate } from './codegen.js'
+import { linkerEnv } from './linker.js'
 import { loadWit } from './wit/resolve.js'
 
 const USAGE = `apheresis ${VERSION}: WIT bindings and components for Blood
@@ -113,17 +113,13 @@ async function build(args) {
     const { status, error } = spawnSync('blood', flags, {
       cwd: dir,
       stdio: ['ignore', 2, 2],
-      env: {
-        ...process.env,
-        BLOOD_WASM_LD: fileURLToPath(new URL('../bin/wasm-ld.js', import.meta.url)),
-        APHERESIS_WASM_LD: process.env.BLOOD_WASM_LD ?? 'wasm-ld',
-      },
+      env: { ...process.env, ...linkerEnv(tmp) },
     })
     if (error) throw new ApheresisError(error.code === 'ENOENT' ? '`blood` is not on PATH' : error.message)
     if (status !== 0) throw new ApheresisError('`blood build` failed')
     await finish(readFileSync(core), values)
   } finally {
-    rmSync(tmp, { recursive: true, force: true })
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 

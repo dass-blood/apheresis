@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { componentEmbed } from '@bytecodealliance/jco-transpile/wasm-tools'
 import { generate, linkTable, loadWit } from '../src/index.js'
 import { align, discriminantSize, size } from '../src/abi.js'
+import { toolPath } from '../src/componentize.js'
 import { parseModule } from '../src/wasm.js'
 import { ROOT, tempDir } from './helpers.js'
 
@@ -25,7 +26,7 @@ function mangled(name) {
 
 async function compare(witPath, world, { partial = false } = {}) {
   const table = linkTable(loadWit(witPath).world(world))
-  const module = parseModule(await componentEmbed({ dummy: true, witPath, world }))
+  const module = parseModule(await componentEmbed({ dummy: true, witPath: toolPath(witPath), world }))
   const ours = {
     imports: new Map([...table.imports.values()].map((f) => [mangled(`${f.module}#${f.name}`), type(f)])),
     exports: new Map([...table.exports.values()].map((f) => [mangled(f.name), type(f)])),

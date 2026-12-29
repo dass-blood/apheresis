@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
-export function exec(command, args, cwd = ROOT) {
+export function exec(command, args, cwd = ROOT, env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''
     child.stdout.on('data', (d) => (output += d))
     child.stderr.on('data', (d) => (output += d))
@@ -34,6 +34,6 @@ export async function apheresisOk(args, cwd) {
 
 export async function tempDir(t) {
   const dir = await mkdtemp(join(tmpdir(), 'apheresis-test-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }))
   return dir
 }

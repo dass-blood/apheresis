@@ -58,13 +58,16 @@ export function relink(bytes, world) {
   return encodeModule(module)
 }
 
+/** The path under which jco's tools find a host file. On Windows they only see `//?/C:/..`. */
+export const toolPath = (path) => (process.platform === 'win32' ? `//?/${resolve(path).replaceAll('\\', '/')}` : resolve(path))
+
 /** Core module + world -> component bytes. `witPath` is the file or folder `world` came from. */
 export async function componentize(bytes, { world, witPath }) {
   const core = relink(bytes, world)
   try {
     const embedded = await componentEmbed({
       binary: core,
-      witPath: resolve(witPath),
+      witPath: toolPath(witPath),
       world: world.name,
       stringEncoding: 'utf8',
       metadata: [['processed-by', [['apheresis', VERSION]]]],
