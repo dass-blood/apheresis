@@ -27,6 +27,7 @@ npm test
 | --- | --- |
 | [roundtrip](https://github.com/dass-blood/apheresis/blob/main/tests/roundtrip.test.js) | Values cross between jco and Blood in both directions. Repeated calls check memory growth. |
 | [inventory](https://github.com/dass-blood/apheresis/blob/main/tests/inventory.test.js) | Checked-in bindings match, host calls work, `tsc` accepts the expected types and native tests pass. |
+| [names](https://github.com/dass-blood/apheresis/blob/main/tests/names.test.js) | Names that Blood reserves or that clash once translated still build, and types from included worlds work. |
 | [wasi](https://github.com/dass-blood/apheresis/blob/main/tests/wasi.test.js) | Supported functions remain usable in partially supported WASI interfaces. |
 
 To isolate the boundary tests, run `node --test tests/roundtrip.test.js`. For packaging, `npm run smoke` packs and installs in a fresh directory without requiring Blood.

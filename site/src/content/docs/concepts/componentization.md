@@ -44,4 +44,4 @@ The generated `cabi_realloc` allocates with `malloc` when the old size is zero a
 
 ## Encode the component
 
-jco’s wasm-tools embeds the selected world, UTF-8 string encoding and the apheresis version. `componentNew` encodes the component. Only then does `--js` transpile it and write the [host files](../../reference/files/). The temporary build directory is removed even on failure.
+jco’s wasm-tools embeds the selected world, UTF-8 string encoding and the apheresis version. `componentNew` encodes the component. Only then does `--js` transpile it and write the [host files](../../reference/files/). The temporary build directory is removed even on failure or Ctrl-C.

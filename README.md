@@ -162,7 +162,9 @@ this one, so `blood test` stops working for that package.
 | `type a = b` | `b`; Blood has no plain aliases |
 
 Names become `snake_case` and `UpperCamelCase`, with `r#` in front of Blood
-keywords. Each interface gets a namespace under `bindings`, and the types carry
+keywords. A few get underscores at the end because Blood or the bindings need the
+name: the types `Host_`, `Guest_`, `Self_` and `String_`, and parameters called
+`std` or like the `--namespace`. Each interface gets a namespace under `bindings`, and the types carry
 `Eq`, `Show` and, where it applies, `Copy`.
 
 ## How it works
@@ -212,11 +214,12 @@ npm run test:unit  # without Blood
 npm test           # everything
 ```
 
-The full suite builds three components:
+The full suite builds four components:
 
 - `roundtrip` sends every supported type through Blood and back, with jco
   encoding and decoding on the other side, and checks that memory doesn't grow.
 - `inventory` is the example. Its `.d.ts` files go through `tsc`.
+- `names` uses WIT names that Blood reserves or that clash once translated.
 - `wasi` imports real WASI interfaces that are only partly supported.
 
 Core signatures are also compared with the ones wasm-tools computes for the

@@ -25,13 +25,13 @@ Read one WIT file or package folder and write one Blood file. No compiler is req
 
 | Input | Requirement or default |
 | --- | --- |
-| `WIT` | Required positional path. Use the directory to load `deps/`. The shared parser also accepts `--wit` here but this command reads the positional path only. |
+| `WIT` | Required positional path. Use the directory to load `deps/`. |
 | `-o`, `--output` | Required Blood file. Parent directories are created. |
 | `--world` | Select a root world by name. Omit only when the package has exactly one. |
 | `--namespace` | Prefix for the bindings. Defaults to `bindings`. |
 | `--guest` | Namespace for the layers you implement. Defaults to `guest`. |
 
-For both namespaces use dot-separated segments matching `[a-z_][a-z0-9_]*`. The command prints warnings for skipped imports, then `wrote` and an `implement: pub layer` line per required layer on stderr. Unsupported exports fail.
+For both namespaces use dot-separated segments matching `[a-z_][a-z0-9_]*`, without Blood keywords. The command prints warnings for skipped imports, then `wrote` and an `implement: pub layer` line per required layer on stderr. Unsupported exports fail.
 
 Example from the repository root
 
@@ -70,7 +70,7 @@ Use [the Blood toolchain](../../installation/). This command compiles existing b
 
 | Input | Requirement or default |
 | --- | --- |
-| `PACKAGE_DIR` | Optional positional directory, default `.`. Must contain `package.blood` with a quoted `name`. |
+| `PACKAGE_DIR` | Optional positional directory, default `.`. Must contain `package.blood` with a quoted `name` directly inside `Package { }`. |
 | `--wit` | Required WIT file or package directory |
 | `-o`, `--output` | Required component filename |
 | `--world` | Select a world by name. Defaults to the only world. |
@@ -106,4 +106,4 @@ Both `componentize` and `build` accept these options.
 
 Help and version go to stdout. Other commands write files and report progress on stderr. `build` sends both compiler streams to stderr. On successful encoding expect `wrote PATH (N bytes)`, followed by `wrote N files to DIR` if JS was requested. The component is written before transpilation, so a failed run can leave it on disk. Check status before consuming [outputs](../files/).
 
-Errors begin with `error:`. For example, `apheresis bindgen wit` reports `error: missing -o OUT.blood`. Unexpected exceptions include a stack trace. See [the parser](https://github.com/dass-blood/apheresis/blob/main/src/cli.js) and [exit handler](https://github.com/dass-blood/apheresis/blob/main/bin/apheresis.js).
+Errors begin with `error:`. For example, `apheresis bindgen wit` reports `error: missing -o OUT.blood`. `build` checks its options and the WIT before it starts the compiler. Unexpected exceptions include a stack trace. See [the parser](https://github.com/dass-blood/apheresis/blob/main/src/cli.js) and [exit handler](https://github.com/dass-blood/apheresis/blob/main/bin/apheresis.js).

@@ -32,17 +32,18 @@ with `BLOOD_CC` and `BLOOD_WASM_LD`.
 | Command | Needs Blood | Covers |
 |---|---|---|
 | `npm run test:unit` | no | parser, ABI layout, `componentize`, the CLI, a `tsc` check |
-| `npm test` | yes | the above, plus `roundtrip`, `inventory` and `wasi` |
+| `npm test` | yes | the above, plus `roundtrip`, `inventory`, `names` and `wasi` |
 | `npm run smoke` | no | `npm pack`, install in an empty folder, run it |
 | `node --test tests/roundtrip.test.js` | yes | one file |
 
 - `tests/wit.test.js`: parsing, name resolution and the position in error messages.
 - `tests/abi.test.js`: has wasm-tools make an empty module for a world, then
   compares its imports, exports and signatures with ours.
-- `tests/cli.test.js`: feeds small hand-written modules to `componentize`.
+- `tests/cli.test.js`: feeds small hand-written modules to `componentize`, and wrong options to every command.
 - `tests/roundtrip.test.js`: sends values through a Blood guest and back, with
   jco on the other side, and checks that memory doesn't grow.
 - `tests/inventory.test.js`: the example, its `.d.ts` files and its native Blood tests.
+- `tests/names.test.js`: WIT names that Blood reserves or that clash once translated, and included worlds.
 - `tests/wasi.test.js`: real WASI interfaces where only some functions can be bound.
 
 CI runs the unit tests on Linux, macOS and Windows, x64 and arm64. The full
