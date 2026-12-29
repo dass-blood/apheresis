@@ -39,7 +39,7 @@ try {
     command = join(tmp, basename(archive).replace(/\.(tar\.gz|zip)$/, ''), 'bin/apheresis')
     // It has to work on a machine without Node.js.
     for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key]
-    env.PATH = windows ? join(env.SystemRoot, 'System32') : '/usr/bin:/bin'
+    env.PATH = windows ? join(process.env.SystemRoot, 'System32') : '/usr/bin:/bin'
   } else {
     const app = join(tmp, 'app')
     mkdirSync(app)

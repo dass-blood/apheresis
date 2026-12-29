@@ -102,7 +102,7 @@ jobs:
             if (got !== want) throw new Error(`${file}: SHA-256 is ${got}, expected ${want}`)
           ' "$ARCHIVE" "$SHA256"
           case $ARCHIVE in
-            *.zip) unzip -q "$ARCHIVE"; echo "$RUNNER_TEMP/blood/bin" >> "$GITHUB_PATH" ;;
+            *.zip) 7z x -y "$ARCHIVE" > /dev/null; echo "$RUNNER_TEMP/blood/bin" >> "$GITHUB_PATH" ;;
             *) tar -xzf "$ARCHIVE"; echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH" ;;
           esac
       - run: blood --version
