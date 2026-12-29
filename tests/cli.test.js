@@ -57,12 +57,25 @@ add(1, '2')
 
 test('the linker wrapper adds --allow-undefined and keeps the exit code', async (t) => {
   // Node stands in for wasm-ld: it echoes the option it doesn't know and exits with 9.
+  const saved = process.env.BLOOD_WASM_LD
   process.env.BLOOD_WASM_LD = process.execPath
-  t.after(() => delete process.env.BLOOD_WASM_LD)
   const env = linkerEnv(await tempDir(t))
+  if (saved) process.env.BLOOD_WASM_LD = saved
+  else delete process.env.BLOOD_WASM_LD
   const { code, output } = await exec(env.BLOOD_WASM_LD, ['-o', 'a b.wasm'], ROOT, { ...process.env, ...env })
   assert.equal(code, 9, output)
   assert.match(output, /bad option: --allow-undefined/)
+})
+
+test('the linker wrapper fails without a wasm-ld, and never runs itself', { timeout: 20_000 }, async (t) => {
+  const saved = process.env.BLOOD_WASM_LD
+  delete process.env.BLOOD_WASM_LD
+  const env = { ...process.env, ...linkerEnv(await tempDir(t)) }
+  if (saved) process.env.BLOOD_WASM_LD = saved
+  for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key]
+  const { code, output } = await exec(env.BLOOD_WASM_LD, ['--version'], ROOT, { ...env, PATH: '' })
+  assert.equal(code, 127, output)
+  assert.match(output, /wasm-ld/)
 })
 
 for (const [name, edit, message] of [
