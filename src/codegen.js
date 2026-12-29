@@ -98,12 +98,15 @@ class Generator {
     return name
   }
 
+  /** A prelude name as seen from namespace `ns`, where a WIT type may have taken it. */
+  #std(name, ns) {
+    const owner = [...this.namespaces].find(([, n]) => n === ns)?.[0]
+    return owner?.types.some((d) => d.kind !== 'alias' && this.#typeName(d) === name) ? `std.${name}` : name
+  }
+
   /** Blood spelling of a type as seen from namespace `ns`. */
   ty(t, ns) {
-    const std = (name) => {
-      const owner = [...this.namespaces].find(([, n]) => n === ns)?.[0]
-      return owner?.types.some((d) => d.kind !== 'alias' && this.#typeName(d) === name) ? `std.${name}` : name
-    }
+    const std = (name) => this.#std(name, ns)
     const unit = (x) => (x ? this.ty(x, ns) : '()')
     switch (t.kind) {
       case 'prim': return BLOOD_PRIM[t.name]
@@ -201,7 +204,7 @@ class Generator {
       return
     }
     const name = this.#typeName(def)
-    lines.push(...docs(def.docs), `@derive(${isCopy(def) ? 'Copy, ' : ''}Eq, Show)`)
+    lines.push(...docs(def.docs), `@derive(${[isCopy(def) && 'Copy', 'Eq', 'Show'].filter(Boolean).map((d) => this.#std(d, ns)).join(', ')})`)
     if (def.kind === 'record') {
       lines.push(`pub struct ${name} {`, ...def.fields.flatMap((f) => [...docs(f.docs, 1), `    pub ${snake(f.name)}: ${this.ty(f.type, ns)}`]), '}')
     } else if (def.kind === 'flags') {

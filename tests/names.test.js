@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { before, test } from 'node:test'
-import { apheresisOk, tempDir } from './helpers.js'
+import { apheresisOk, ok, tempDir } from './helpers.js'
 
 const WIT = `package test:names;
 
@@ -27,7 +27,11 @@ world names {
     record self { n: u32 }
     record %string { text: string }
     enum word { self, other }
+    record show { n: u32 }
+    record eq { n: u32 }
+    record copy { n: u32 }
 
+    import derived: func(a: show, b: eq, c: copy);
     import join: func(bindings: string, std: char) -> string;
 
     export a;
@@ -60,9 +64,12 @@ before(async (t) => {
   await writeFile(join(dir, 'src/guest.blood'), GUEST)
   await writeFile(join(dir, 'package.blood'), 'Package { name: "names", ffi: Ffi { symbols: ["wit_*", "cabi_realloc", "malloc", "realloc", "free", "memcpy"] } }\n')
   await apheresisOk(['bindgen', 'names.wit', '--world', 'names', '-o', 'src/bindings.blood'], dir)
+  // `build` only looks at code the exports reach.
+  await ok('blood', ['check'], dir)
   await apheresisOk(['build', '--wit', 'names.wit', '--world', 'names', '-o', 'names.wasm', '--js', 'js', '--instantiation', 'async'], dir)
   const { instantiate } = await import(pathToFileURL(join(dir, 'js/names.js')))
   names = await instantiate(async (path) => WebAssembly.compile(await readFile(join(dir, 'js', path))), {
+    derived: { default: () => {} },
     shift: { default: ({ x, label }) => ({ x: x * 2, label: label.toUpperCase() }) },
     join: { default: (text, char) => text + char },
   })
