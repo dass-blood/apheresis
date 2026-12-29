@@ -1,0 +1,53 @@
+name: Bug report
+description: Wrong bindings, a component that won't build, or a value that arrives broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected and what you got. Paste the full error.
+    validations:
+      required: true
+  - type: textarea
+    id: wit
+    attributes:
+      label: WIT
+      description: The smallest world that still shows the problem.
+      render: wit
+    validations:
+      required: true
+  - type: textarea
+    id: guest
+    attributes:
+      label: Blood code
+      description: The layer behind the export, if the problem shows up when you build or call it.
+      render: text
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where it goes wrong
+      options:
+        - apheresis bindgen
+        - apheresis build (in blood build)
+        - apheresis componentize
+        - The generated JavaScript or .d.ts files
+        - Calling the component
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "`apheresis --version`, `blood --version`, `node --version`, `wasm-ld --version`"
+      placeholder: apheresis 0.1.0, blood 0.0.25, Node 26.15.1, LLD 22.1.2
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and architecture
+      placeholder: Windows 11 x64
+    validations:
+      required: true

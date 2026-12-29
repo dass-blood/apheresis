@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problem in Blood itself
+    url: https://github.com/anomalyco/blood/issues
+    about: Compiler crashes, language questions and anything that happens without apheresis.
+  - name: Security problem
+    url: https://github.com/dass-blood/apheresis/blob/main/SECURITY.md
+    about: Please don't open a public issue with the details.

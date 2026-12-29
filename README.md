@@ -1,4 +1,15 @@
-# apheresis
+<p align="center">
+  <img src="assets/banner.png" alt="apheresis: build WebAssembly components from Blood" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/dass-blood/apheresis/actions/workflows/ci.yml"><img src="https://github.com/dass-blood/apheresis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://dass-blood.github.io/apheresis/"><img src="https://img.shields.io/badge/docs-dass--blood.github.io-2dd4a7" alt="Docs"></a>
+  <a href="https://github.com/dass-blood/apheresis/releases/latest"><img src="https://img.shields.io/github/v/release/dass-blood/apheresis?display_name=tag" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/node-20%2B-5fa04e" alt="Node 20+"></a>
+  <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.25"><img src="https://img.shields.io/badge/blood-0.0.25-b91c1c" alt="Blood 0.0.25"></a>
+</p>
 
 WIT bindings and WASI 0.2 components for [Blood](https://github.com/anomalyco/blood).
 
@@ -13,16 +24,25 @@ the gap from outside the compiler:
 - `componentize` turns the compiled module into a component, and can also write
   an ES module with TypeScript types for it.
 
-Version 0.1, tested with Blood 0.0.25 and Node 26 on Linux. Blood is pre-alpha
-and breaks things between releases, so expect to need a matching apheresis.
+Version 0.1, tested with Blood 0.0.25 on Linux (x64, arm64), macOS (arm64) and
+Windows (x64). Blood is pre-alpha and breaks things between releases, so expect to
+need a matching apheresis.
 
 ## Install
 
-You need Node 22+, `blood` on your PATH and `wasm-ld` (part of LLD).
+You need Node 20.19+ or 22.12+.
 
 ```sh
 npm install --save-dev github:dass-blood/apheresis
 ```
+
+`apheresis build` also needs `blood`, Clang and `wasm-ld` (part of LLD) on your
+PATH. `bindgen` and `componentize` don't, so they work on platforms Blood has no
+builds for, such as Intel Macs and Windows on ARM.
+
+[Releases](https://github.com/dass-blood/apheresis/releases) have archives with
+Node included, for x64 and arm64 on Linux (glibc), macOS and Windows. Unpack one
+and put its `bin` folder on your PATH.
 
 ## Use
 
@@ -110,7 +130,8 @@ no wasm involved. See
 
 `build` runs `blood build`, then `componentize`. It also tells `wasm-ld` to
 accept undefined symbols, since imports have no definition until `componentize`
-renames them. To run the steps yourself, put that flag in the manifest:
+renames them. Set `BLOOD_WASM_LD` to use another `wasm-ld`. To run the steps
+yourself, put that flag in the manifest:
 
 ```blood
 ffi: Ffi { symbols: [..], common: Link { ld_flags: ["--allow-undefined"] } }
@@ -187,10 +208,11 @@ there's no test for that.
 
 ```sh
 npm install
-npm test
+npm run test:unit  # without Blood
+npm test           # everything
 ```
 
-The tests need `blood` on the PATH. They build three components:
+The full suite builds three components:
 
 - `roundtrip` sends every supported type through Blood and back, with jco
   encoding and decoding on the other side, and checks that memory doesn't grow.
@@ -199,6 +221,9 @@ The tests need `blood` on the PATH. They build three components:
 
 Core signatures are also compared with the ones wasm-tools computes for the
 same WIT.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out and how to
+add a type. Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

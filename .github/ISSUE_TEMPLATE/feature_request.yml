@@ -1,0 +1,27 @@
+name: Feature request
+description: A WIT feature, a command line option or something else that's missing
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Resources, streams, futures and `async func` are known gaps, listed under
+        [What doesn't work](https://github.com/dass-blood/apheresis#what-doesnt-work).
+        If you need one of them, say which interface you need it for.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should apheresis do?
+      description: If it changes generated code, show the WIT and the Blood you'd like to get.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What do you do today?
