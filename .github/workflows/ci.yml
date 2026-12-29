@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 26
+  BLOOD_VERSION: 0.0.25
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit:
+    name: Unit (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest, windows-11-arm]
+        node: [26]
+        include:
+          - os: ubuntu-latest
+            node: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit
+
+  blood:
+    name: Blood (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The platforms Blood publishes builds for.
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            archive: tar.gz
+            sha256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            archive: tar.gz
+            sha256: 68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249
+          - os: macos-latest
+            target: macos-arm64
+            archive: tar.gz
+            sha256: d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
+          - os: windows-latest
+            target: windows-x86_64
+            archive: zip
+            sha256: 5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # clang and wasm-ld have to come from the same LLVM release.
+      - name: Install LLD (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          major=$(clang -dumpversion | cut -d. -f1)
+          sudo apt-get update -q
+          sudo apt-get install -qy "lld-$major"
+          echo "BLOOD_CC=/usr/bin/clang-$major" >> "$GITHUB_ENV"
+          echo "BLOOD_WASM_LD=/usr/bin/wasm-ld-$major" >> "$GITHUB_ENV"
+      - name: Install LLD (macOS)
+        if: runner.os == 'macOS'
+        run: brew install --quiet llvm lld
+
+      - name: Install Blood ${{ env.BLOOD_VERSION }}
+        env:
+          ARCHIVE: blood-${{ env.BLOOD_VERSION }}-${{ matrix.target }}.${{ matrix.archive }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          mkdir "$RUNNER_TEMP/blood"
+          cd "$RUNNER_TEMP/blood"
+          curl -fsSL --retry 3 -o "$ARCHIVE" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$ARCHIVE"
+          node -e '
+            const [file, want] = process.argv.slice(1)
+            const got = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex")
+            if (got !== want) throw new Error(`${file}: SHA-256 is ${got}, expected ${want}`)
+          ' "$ARCHIVE" "$SHA256"
+          case $ARCHIVE in
+            *.zip) unzip -q "$ARCHIVE"; echo "$RUNNER_TEMP/blood/bin" >> "$GITHUB_PATH" ;;
+            *) tar -xzf "$ARCHIVE"; echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH" ;;
+          esac
+      - run: blood --version
+
+      - run: npm ci
+      - run: npm test
+
+  package:
+    name: npm package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Pack, install in a fresh folder and run
+        run: npm run smoke
