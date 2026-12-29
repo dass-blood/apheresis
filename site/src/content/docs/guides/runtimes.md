@@ -45,6 +45,6 @@ The repository has no Wasmtime or Spin execution test. Use the printed world to 
 | Host | What to check |
 | --- | --- |
 | Wasmtime embedding | Load `inventory.wasm` as a component. Supply the listed WASI interfaces and a custom logger with `write(level, message)`. Call `now` to check the clock, then compare `stock.summarize` with the quick start. |
-| Spin | Compare the trigger’s required exports to the list above. Inventory exposes no HTTP handler. The resource types in `wasi:http/incoming-handler` block binding that export in 0.1.0. |
+| Spin | Compare the trigger’s required exports to the list above. Inventory exposes no HTTP handler. The resource types in `wasi:http/incoming-handler` block binding that export in 0.1.1. |
 
 Inventory has no `wasi:cli/run` entry point. A command runner alone cannot supply its custom imports or select an export for you. Review [current limitations](../../compatibility/limitations/) before changing worlds.

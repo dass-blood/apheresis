@@ -1,17 +1,18 @@
 <p align="center">
-  <img src="assets/banner.png" alt="apheresis: build WebAssembly components from Blood" width="100%">
+  <img src="https://raw.githubusercontent.com/dass-blood/apheresis/main/assets/banner.png" alt="apheresis: build WebAssembly components from Blood" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/dass-blood/apheresis/actions/workflows/ci.yml"><img src="https://github.com/dass-blood/apheresis/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://dass-blood.github.io/apheresis/"><img src="https://img.shields.io/badge/docs-dass--blood.github.io-2dd4a7" alt="Docs"></a>
+  <a href="https://www.npmjs.com/package/@dass-blood/apheresis"><img src="https://img.shields.io/npm/v/@dass-blood/apheresis" alt="npm version"></a>
   <a href="https://github.com/dass-blood/apheresis/releases/latest"><img src="https://img.shields.io/github/v/release/dass-blood/apheresis?display_name=tag" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/node-20%2B-5fa04e" alt="Node 20+"></a>
+  <a href="https://github.com/dass-blood/apheresis/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://github.com/dass-blood/apheresis/blob/main/package.json"><img src="https://img.shields.io/badge/node-20%2B-5fa04e" alt="Node 20+"></a>
   <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.25"><img src="https://img.shields.io/badge/blood-0.0.25-b91c1c" alt="Blood 0.0.25"></a>
 </p>
 
-# <img src="assets/icon.png" width="36" height="36" align="absmiddle" alt=""> apheresis
+# <img src="https://raw.githubusercontent.com/dass-blood/apheresis/main/assets/icon.png" width="36" height="36" align="absmiddle" alt=""> apheresis
 
 WIT bindings and WASI 0.2 components for [Blood](https://github.com/anomalyco/blood).
 
@@ -35,7 +36,8 @@ need a matching apheresis.
 You need Node 20.19+ or 22.12+.
 
 ```sh
-npm install --save-dev github:dass-blood/apheresis
+npm install --save-dev @dass-blood/apheresis
+npx apheresis --version
 ```
 
 `apheresis build` also needs `blood`, Clang and `wasm-ld` (part of LLD) on your
@@ -47,7 +49,7 @@ Node included, for x64 and arm64 on Linux (glibc), macOS and Windows. Unpack one
 and put its `bin` folder on your PATH.
 
 For a coding agent, `npx skills add dass-blood/apheresis` installs
-[`skills/apheresis/SKILL.md`](skills/apheresis/SKILL.md), a one-page reference
+[`skills/apheresis/SKILL.md`](https://github.com/dass-blood/apheresis/blob/main/skills/apheresis/SKILL.md), a one-page reference
 for the workflow, the type mapping and the limits.
 
 ## Use

@@ -13,7 +13,7 @@ Commands below assume `apheresis` is on `PATH`. For a local npm install use `npx
 | --- | --- |
 | `apheresis`, `apheresis help`, `apheresis -h`, `apheresis --help` | Full usage |
 | A known subcommand with `-h` or `--help` | Same full usage |
-| `apheresis -V` or `apheresis --version` | `0.1.0` for this revision |
+| `apheresis -V` or `apheresis --version` | `0.1.1` for this revision |
 
 ## bindgen
 

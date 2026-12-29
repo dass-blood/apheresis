@@ -1,9 +1,9 @@
 ---
 title: Current limitations
-description: "Apheresis 0.1.0 targets synchronous library components. Check both the WIT surface and the guest’s runtime behavior before committing to a world."
+description: "Apheresis 0.1.1 targets synchronous library components. Check both the WIT surface and the guest’s runtime behavior before committing to a world."
 ---
 
-Apheresis 0.1.0 targets synchronous library components. Check both the WIT surface and the guest’s runtime behavior before committing to a world.
+Apheresis 0.1.1 targets synchronous library components. Check both the WIT surface and the guest’s runtime behavior before committing to a world.
 
 ## Binding limits on 29 December 2026
 

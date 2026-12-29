@@ -9,10 +9,10 @@ Generates Blood guest bindings from a WIT world and turns Blood `wasm32` builds 
 
 ## Install
 
-`apheresis` is not on the npm registry. Install from GitHub so `npx apheresis` resolves locally:
+Install the scoped npm package in your project to use the local `apheresis` command.
 
 ```sh
-npm install --save-dev github:dass-blood/apheresis
+npm install --save-dev @dass-blood/apheresis
 ```
 
 Or unpack a release archive from `https://github.com/dass-blood/apheresis/releases` (includes Node) and put its `bin` folder on `PATH`.

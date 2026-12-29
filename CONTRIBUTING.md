@@ -121,7 +121,19 @@ paths to wasm-tools through `toolPath`. Blood on Windows won't start scripts or
 
 ## Releasing
 
-1. `npm version 0.2.0 --no-git-tag-version`, commit and push.
+The npm trusted publisher for `@dass-blood/apheresis` is the GitHub repository
+`dass-blood/apheresis`, workflow `release.yml`, environment `npm`. Grant it
+publish permission. Keep the environment restricted to version tags. No npm
+token is needed.
+
+1. Run `npm version 0.2.0 --no-git-tag-version`, regenerate the example bindings
+   as above and update the version in the docs. Commit and push.
 2. Run the Release workflow by hand. It builds and tests every archive without
    publishing.
 3. `git tag v0.2.0 && git push origin v0.2.0`. The tag has to match `package.json`.
+
+The npm job installs and tests the packed CLI and module before a separate
+job publishes those same bytes with provenance. Stable versions use `latest`
+and prereleases use `next`. The GitHub release includes that tarball and all
+six standalone archives. A rerun verifies the registry integrity if the npm
+version is already present.

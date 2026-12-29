@@ -1,9 +1,9 @@
 ---
 title: Node and Blood versions
-description: "For apheresis 0.1.0, use Blood 0.0.25 and match the LLVM releases of Clang and wasm-ld."
+description: "For apheresis 0.1.1, use Blood 0.0.25 and match the LLVM releases of Clang and wasm-ld."
 ---
 
-For apheresis 0.1.0, use Blood 0.0.25 and match the LLVM releases of Clang and wasm-ld.
+For apheresis 0.1.1, use Blood 0.0.25 and match the LLVM releases of Clang and wasm-ld.
 
 ## Node requirements
 

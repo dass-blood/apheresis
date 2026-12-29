@@ -1,6 +1,6 @@
 {
-  "name": "apheresis",
-  "version": "0.1.0",
+  "name": "@dass-blood/apheresis",
+  "version": "0.1.1",
   "description": "WIT bindings and WASI 0.2 component tooling for Blood",
   "type": "module",
   "license": "MIT",
@@ -48,5 +48,9 @@
   "devDependencies": {
     "@bytecodealliance/preview2-shim": "^0.32.4",
     "typescript": "^7.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

@@ -1,6 +1,7 @@
 // Installs apheresis the way a user would and tries it out, without Blood.
 //
 //   npm run smoke                            pack and install the npm package
+//   npm run smoke -- --pack-destination dist  keep the tested npm tarball
 //   npm run smoke -- dist/apheresis-*.tar.gz   unpack a release archive
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -18,7 +19,8 @@ const CORE = `(module
   (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (i32.const 0)))`
 
 const windows = process.platform === 'win32'
-const archive = process.argv[2] && resolve(process.argv[2])
+const keepPackage = process.argv[2] === '--pack-destination'
+const archive = !keepPackage && process.argv[2] && resolve(process.argv[2])
 // A space in the path catches missing quotes.
 const tmp = mkdtempSync(join(tmpdir(), 'apheresis smoke-'))
 const env = { ...process.env }
@@ -44,10 +46,18 @@ try {
     const app = join(tmp, 'app')
     mkdirSync(app)
     writeFileSync(join(app, 'package.json'), '{"private":true}')
-    const [{ filename, files }] = JSON.parse(npm(['pack', '--json', '--pack-destination', tmp], ROOT))
+    const dest = keepPackage ? resolve(process.argv[3]) : tmp
+    mkdirSync(dest, { recursive: true })
+    const [{ name, version, filename, files }] = JSON.parse(npm(['pack', '--json', '--pack-destination', dest], ROOT))
+    assert.equal(name, '@dass-blood/apheresis')
+    assert.equal(version, VERSION)
     const extra = files.map((f) => f.path).filter((f) => !/^(bin|src)\/|^(package\.json|README\.md|LICENSE)$/.test(f))
     assert.deepEqual(extra, [], 'files that should not be published')
-    npm(['install', '--no-audit', '--no-fund', join(tmp, filename)], app)
+    npm(['install', '--no-audit', '--no-fund', join(dest, filename)], app)
+    const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
+      "import { VERSION } from '@dass-blood/apheresis'; console.log(VERSION)"], { cwd: app, encoding: 'utf8' })
+    assert.equal(probe.status, 0, probe.stderr)
+    assert.equal(probe.stdout.trim(), VERSION)
     command = join(app, 'node_modules/.bin/apheresis')
   }
 
