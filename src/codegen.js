@@ -463,9 +463,9 @@ class Generator {
       const { offsets } = layout(fields)
       return this.#build(t, fields.map((f, i) => this.load(f, plus('p', offsets[i]))))
     }
-    if (t.kind === 'flags') return [`let bits = rd<u${flagsSize(t.flags.length) * 8}>(p).to_u32()`, ...this.#flags(t, 'bits')]
+    if (t.kind === 'flags') return [`let bits = ${readU32(flagsSize(t.flags.length))}`, ...this.#flags(t, 'bits')]
     const at = plus('p', payloadOffset(t))
-    return [`let disc = rd<${discType(t)}>(p).to_u32()`, ...this.#select(t, 'disc', (c) => this.load(c, at))]
+    return [`let disc = ${readU32(discriminantSize(casesOf(t).length))}`, ...this.#select(t, 'disc', (c) => this.load(c, at))]
   }
 
   #liftFn(t) {
@@ -517,14 +517,16 @@ class Generator {
       return b.lines
     }
     if (t.kind === 'flags') {
-      b.line(`wr<u${flagsSize(t.flags.length) * 8}>(p, (${packFlags(t, 'v')}).to_u${flagsSize(t.flags.length) * 8}())`)
+      const bytes = flagsSize(t.flags.length)
+      b.line(`wr<u${bytes * 8}>(p, ${bytes === 4 ? packFlags(t, 'v') : `(${packFlags(t, 'v')}).to_u${bytes * 8}()`})`)
       return b.lines
     }
     const at = plus('p', payloadOffset(t))
+    const disc = discType(t)
     b.line('match v {')
     casesOf(t).forEach((c, i) => {
       const arm = new Body(this, 'chain', '', '')
-      arm.line(`wr<${discType(t)}>(p, ${i})`)
+      arm.line(`wr<${disc}>(p, ${i})`)
       if (c) arm.store(c, at, 'x')
       b.line(`    ${this.#caseName(t, i)}${c ? '(x)' : t.kind === 'result' ? '(_)' : ''} => {`, ...arm.lines.map((l) => `        ${l}`), '    }')
     })
@@ -693,10 +695,14 @@ pub fn lower_str(s: str, mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe
 
 /// Hosts allocate through this before writing strings, lists or spilled arguments.
 @export("cabi_realloc") pub fn cabi_realloc(old: u32, old_size: u32, align: u32, size: u32) -> u32 {
-    if size == 0 { return align }
     provide { Mem } {
+        if size == 0 {
+            if old_size > 0 { Mem.free(old) }
+            return align
+        }
         let p = if old_size == 0 { Mem.malloc(size) } else { Mem.realloc(old, size) }
         assert p != 0
+        assert (p & (align - 1)) == 0
         p
     }
 }
@@ -710,6 +716,9 @@ const RUNTIME_NEEDS = new Map([...RUNTIME.matchAll(/\bpub fn (?:\w+\.)?(\w+)[<(]
 const docs = (lines, depth = 0) => (lines ?? []).map((l) => `${'    '.repeat(depth)}/// ${l}`.trimEnd())
 
 const plus = (addr, n) => (n ? `${addr} + ${n}` : addr)
+
+/** Blood has no `to_u32` on something that already is a `u32`. */
+const readU32 = (bytes) => `rd<u${bytes * 8}>(p)${bytes === 4 ? '' : '.to_u32()'}`
 
 const discType = (t) => `u${discriminantSize(casesOf(t).length) * 8}`
 

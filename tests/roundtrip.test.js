@@ -11,7 +11,7 @@ import { ROOT, apheresisOk, tempDir } from './helpers.js'
 
 const PKG = join(ROOT, 'tests/roundtrip')
 
-let guest, root, memory
+let guest, root, memory, realloc
 const seen = {}
 
 before(async (t) => {
@@ -36,6 +36,7 @@ before(async (t) => {
     async (module, imports) => {
       const instance = await WebAssembly.instantiate(module, imports)
       if (instance.exports.memory) memory = instance.exports.memory
+      if (instance.exports.cabi_realloc) realloc = instance.exports.cabi_realloc
       return instance
     },
   )
@@ -94,6 +95,12 @@ const CASES = {
   few: [bits(3, []), bits(3, [0, 2])],
   someFlags: [bits(12, [0, 8, 11])],
   many: [bits(32, []), bits(32, [0, 15, 16, 31])],
+  listMany: [[], [bits(32, []), bits(32, [0, 15, 16, 31]), bits(32, Array.from({ length: 32 }, (_, i) => i))]],
+  listEdge: [[bits(17, [16]), bits(17, [0, 15]), bits(17, [])]],
+  badge: [
+    { id: 255, rights: bits(32, [7, 31]), limits: bits(17, [0, 16]), label: 'é' },
+    { id: 0, rights: bits(32, [16]), limits: undefined, label: '' },
+  ],
   mixed: [mixed(), mixed({ h: undefined, c: false, f: '' })],
   tree: [
     { name: 't', leaves: [mixed(), mixed({ f: long })], shape: { tag: 'text', val: 'oak' }, outcome: { tag: 'ok', val: ['a', 'b'] } },
@@ -196,5 +203,19 @@ test('repeated calls do not leak linear memory', () => {
   const settled = memory.buffer.byteLength
   // Leaking even one of those strings per round would need 40 MB more.
   for (let i = 0; i < 200; i++) round()
+  assert.equal(memory.buffer.byteLength, settled)
+})
+
+test('cabi_realloc aligns what it returns and frees what shrinks to nothing', () => {
+  for (const align of [1, 2, 4, 8]) {
+    const p = realloc(0, 0, align, 24)
+    assert.equal(p % align, 0)
+    assert.equal(realloc(realloc(p, 24, align, 4096), 4096, align, 0), align)
+    assert.equal(realloc(0, 0, align, 0), align)
+  }
+  const round = () => realloc(realloc(0, 0, 8, 1_000_000), 1_000_000, 8, 0)
+  round()
+  const settled = memory.buffer.byteLength
+  for (let i = 0; i < 100; i++) round()
   assert.equal(memory.buffer.byteLength, settled)
 })

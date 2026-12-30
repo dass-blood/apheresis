@@ -40,10 +40,14 @@ interface types {
 
     flags few { b0, b1, b2 }
     flags some-flags { b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11 }
+    /// The fewest that need a whole 32-bit word.
+    flags edge { b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16 }
     flags many {
         b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15,
         b16, b17, b18, b19, b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, b30, b31
     }
+
+    record badge { id: u8, rights: many, limits: option<edge>, label: string }
 
     /// Needs padding almost everywhere.
     record mixed {
@@ -76,7 +80,7 @@ interface types {
 
 /// Implemented in JavaScript. Every call sends its argument straight back.
 interface host {
-    use types.{small-join, wide-join, color, big-enum, few, some-flags, many, mixed, tree, vec, %match};
+    use types.{small-join, wide-join, color, big-enum, few, some-flags, edge, many, badge, mixed, tree, vec, %match};
 
     echo-bool: func(v: bool) -> bool;
     echo-u8: func(v: u8) -> u8;
@@ -124,6 +128,9 @@ interface host {
     echo-tree: func(v: tree) -> tree;
     echo-list-mixed: func(v: list<mixed>) -> list<mixed>;
     echo-list-wide: func(v: list<wide-join>) -> list<wide-join>;
+    echo-list-many: func(v: list<many>) -> list<many>;
+    echo-list-edge: func(v: list<edge>) -> list<edge>;
+    echo-badge: func(v: badge) -> badge;
     echo-vec: func(v: vec) -> vec;
     echo-match: func(v: %match) -> %match;
 
@@ -136,7 +143,7 @@ interface host {
 
 /// Implemented in Blood by calling `host` with whatever arrives.
 interface guest {
-    use types.{small-join, wide-join, color, big-enum, few, some-flags, many, mixed, tree, vec, %match};
+    use types.{small-join, wide-join, color, big-enum, few, some-flags, edge, many, badge, mixed, tree, vec, %match};
 
     echo-bool: func(v: bool) -> bool;
     echo-u8: func(v: u8) -> u8;
@@ -184,6 +191,9 @@ interface guest {
     echo-tree: func(v: tree) -> tree;
     echo-list-mixed: func(v: list<mixed>) -> list<mixed>;
     echo-list-wide: func(v: list<wide-join>) -> list<wide-join>;
+    echo-list-many: func(v: list<many>) -> list<many>;
+    echo-list-edge: func(v: list<edge>) -> list<edge>;
+    echo-badge: func(v: badge) -> badge;
     echo-vec: func(v: vec) -> vec;
     echo-match: func(v: %match) -> %match;
 

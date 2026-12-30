@@ -276,10 +276,14 @@ pub fn lower_str(s: str, mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe
 
 /// Hosts allocate through this before writing strings, lists or spilled arguments.
 @export("cabi_realloc") pub fn cabi_realloc(old: u32, old_size: u32, align: u32, size: u32) -> u32 {
-    if size == 0 { return align }
     provide { Mem } {
+        if size == 0 {
+            if old_size > 0 { Mem.free(old) }
+            return align
+        }
         let p = if old_size == 0 { Mem.malloc(size) } else { Mem.realloc(old, size) }
         assert p != 0
+        assert (p & (align - 1)) == 0
         p
     }
 }

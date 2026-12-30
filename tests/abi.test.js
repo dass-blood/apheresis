@@ -63,6 +63,26 @@ test('a world made of included ones', async (t) => {
   await compare(wit, 'w')
 })
 
+test('flags and discriminants that fill 32 bits are not converted again', () => {
+  const names = (n) => Array.from({ length: n }, (_, i) => `c${i}`).join(', ')
+  const { code } = generate(loadWitSource(`package a:b;
+    interface i {
+      flags f16 { ${names(16)} }
+      flags f17 { ${names(17)} }
+      enum e65536 { ${names(65536)} }
+      enum e65537 { ${names(65537)} }
+      f: func(a: list<f16>, b: list<f17>, c: list<e65536>, d: list<e65537>) -> tuple<f16, f17, e65536, e65537>;
+    }
+    world w { export i; }`).world())
+  const body = (name) => code.match(new RegExp(`pub fn ${name}\\([^]*?\\n\\}`))[0]
+  assert.match(body('load_i_f16'), /let bits = rd<u16>\(p\)\.to_u32\(\)\n/)
+  assert.match(body('load_i_f17'), /let bits = rd<u32>\(p\)\n/)
+  assert.match(body('store_i_f16'), /wr<u16>\(p, \(.*\)\.to_u16\(\)\)\n/)
+  assert.match(body('store_i_f17'), /wr<u32>\(p, .*<< 16\)\)\n/)
+  assert.match(body('load_i_e65536'), /let disc = rd<u16>\(p\)\.to_u32\(\)\n/)
+  assert.match(body('load_i_e65537'), /let disc = rd<u32>\(p\)\n/)
+})
+
 test('helpers only ask for the services they use', () => {
   const { code } = generate(loadWitSource(`package a:b;
     interface i {

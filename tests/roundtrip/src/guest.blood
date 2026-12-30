@@ -52,6 +52,9 @@ pub layer Guest: wit.guest.Guest needs { wit.host.Host } {
     fn echo_tree(v: wit.types.Tree) -> wit.types.Tree { wit.host.Host.echo_tree(v) }
     fn echo_list_mixed(v: [wit.types.Mixed]) -> Vec<wit.types.Mixed> { wit.host.Host.echo_list_mixed(v) }
     fn echo_list_wide(v: [wit.types.WideJoin]) -> Vec<wit.types.WideJoin> { wit.host.Host.echo_list_wide(v) }
+    fn echo_list_many(v: [wit.types.Many]) -> Vec<wit.types.Many> { wit.host.Host.echo_list_many(v) }
+    fn echo_list_edge(v: [wit.types.Edge]) -> Vec<wit.types.Edge> { wit.host.Host.echo_list_edge(v) }
+    fn echo_badge(v: wit.types.Badge) -> wit.types.Badge { wit.host.Host.echo_badge(v) }
     fn echo_vec(v: wit.types.Vec) -> wit.types.Vec { wit.host.Host.echo_vec(v) }
     fn echo_match(v: wit.types.Match) -> wit.types.Match { wit.host.Host.echo_match(v) }
 
