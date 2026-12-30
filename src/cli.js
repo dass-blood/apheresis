@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { ApheresisError } from './errors.js'
 import { VERSION } from './version.js'
@@ -106,29 +106,44 @@ async function build(args) {
   const dir = positionals[0] ?? '.'
   const name = packageName(readFileSync(join(dir, 'package.blood'), 'utf8'))
   if (!name) throw new ApheresisError(`${join(dir, 'package.blood')} has no name`)
+  let child, stopped
+  // Outlive the compiler, or nobody removes `tmp`. Ctrl-C reaches it without
+  // our help, SIGTERM usually comes to this process only.
+  const interrupt = () => { stopped ??= 'SIGINT' }
+  const terminate = () => {
+    stopped = 'SIGTERM'
+    child?.kill('SIGTERM')
+  }
+  process.on('SIGINT', interrupt)
+  process.on('SIGTERM', terminate)
   const tmp = mkdtempSync(join(tmpdir(), 'apheresis-'))
+  let core
   try {
-    const core = join(tmp, 'core.wasm')
-    const flags = ['build', name, '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', core, ...(values.dev ? ['--dev'] : [])]
-    const env = { ...process.env, ...linkerEnv(tmp) }
-    // Ctrl-C reaches `blood` too. Outlive it, or nobody removes `tmp`.
-    const stay = () => {}
-    process.on('SIGINT', stay)
-    const { status, signal, error } = spawnSync('blood', flags, { cwd: dir, stdio: ['ignore', 2, 2], env })
-    process.off('SIGINT', stay)
-    if (signal) throw new ApheresisError(`\`blood build\` was stopped by ${signal}`)
+    const out = join(tmp, 'core.wasm')
+    const flags = ['build', name, '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', out, ...(values.dev ? ['--dev'] : [])]
+    child = spawn('blood', flags, { cwd: dir, stdio: ['ignore', 2, 2], env: { ...process.env, ...linkerEnv(tmp) } })
+    const { status, signal, error } = await new Promise((done) => {
+      child.on('error', (error) => done({ error }))
+      child.on('close', (status, signal) => done({ status, signal }))
+    })
+    if (signal ?? stopped) throw new ApheresisError(`\`blood build\` was stopped by ${signal ?? stopped}`)
     if (error) throw new ApheresisError(error.code === 'ENOENT' ? '`blood` is not on PATH' : error.message)
     if (status !== 0) throw new ApheresisError('`blood build` failed')
-    await finish(readFileSync(core), plan)
+    core = readFileSync(out)
   } finally {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 5 })
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', terminate)
   }
+  await finish(core, plan)
 }
 
 /** The `name` of `Package { .. }` itself, not one in a comment or in a `Dep` inside it. */
 export function packageName(manifest) {
+  // Strings go first: the `/*` in "https://x.y/*" doesn't start a comment.
+  const code = manifest.replace(/"(?:[^"\\]|\\.)*"|\/\/.*|\/\*[^]*?\*\//g, (m) => (m[0] === '"' ? m : ' '))
   let depth = 0
-  for (const [token, name] of manifest.matchAll(/\/\/.*|\bname\s*:\s*"([^"]+)"|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+  for (const [token, name] of code.matchAll(/\bname\s*:\s*"([^"]+)"|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
     if (name && depth === 1) return name
     if (token === '{' || token === '[') depth++
     if (token === '}' || token === ']') depth--
@@ -141,12 +156,25 @@ function check(values) {
   const witPath = need(values.wit, '--wit WIT')
   const out = need(values.output, '-o OUT.wasm')
   if (values.instantiation && !['async', 'sync'].includes(values.instantiation)) throw new ApheresisError('--instantiation takes `async` or `sync`')
+  // It becomes a file name, so it can't be a way out of the --js folder.
+  if (values.name !== undefined && (/^\.{0,2}$|[/\\\0]/.test(values.name))) throw new ApheresisError(`--name: \`${values.name.replaceAll('\0', '\\0')}\` is not a file name`)
   const map = Object.fromEntries((values.map ?? []).map((m) => {
     const at = m.indexOf('=')
     if (at < 1) throw new ApheresisError(`--map expects SPEC=TARGET, got \`${m}\``)
     return [m.slice(0, at), m.slice(at + 1)]
   }))
   return { out, witPath, map, world: loadWit(witPath).world(values.world), js: values.js, name: values.name, instantiation: values.instantiation }
+}
+
+/** Where each of `files` goes. All of them have to stay inside `dir`. */
+export function outputPaths(dir, files) {
+  const root = resolve(dir)
+  return files.map((file) => {
+    const path = resolve(root, file)
+    const inside = relative(root, path)
+    if (!inside || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw new ApheresisError(`refusing to write \`${file}\`: it would end up outside ${dir}`)
+    return path
+  })
 }
 
 async function finish(core, { out, witPath, map, world, js, name, instantiation }) {
@@ -157,7 +185,8 @@ async function finish(core, { out, witPath, map, world, js, name, instantiation 
   console.error(`wrote ${out} (${component.length} bytes)`)
   if (js) {
     const files = await toJs(component, { name: name ?? world.name, map, instantiation })
-    for (const [file, data] of Object.entries(files)) write(join(js, file), data)
+    const paths = outputPaths(js, Object.keys(files))
+    Object.values(files).forEach((data, i) => write(paths[i], data))
     console.error(`wrote ${Object.keys(files).length} files to ${js}`)
   }
 }
