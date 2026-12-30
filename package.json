@@ -1,6 +1,6 @@
 {
   "name": "@dass-blood/apheresis",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "WIT bindings and WASI 0.2 component tooling for Blood",
   "type": "module",
   "license": "MIT",

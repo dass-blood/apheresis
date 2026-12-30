@@ -1,5 +1,5 @@
 // Blood bindings for example:inventory/inventory@0.1.0, from wit.
-// Output of `apheresis bindgen` 0.1.1: edit the .wit and run it again instead.
+// Output of `apheresis bindgen` 0.1.2: edit the .wit and run it again instead.
 //
 // Layers to write by hand:
 //   pub layer guest.World: bindings.Guest { .. }
