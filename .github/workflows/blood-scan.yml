@@ -20,5 +20,5 @@ jobs:
         with:
           plugin_dir: .
           baseline: .blood-scanner-baseline.toml
-          min_score: 0
+          min_score: 65
           fail_on_severity: high

@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { componentEmbed } from '@bytecodealliance/jco-transpile/wasm-tools'
-import { generate, linkTable, loadWit } from '../src/index.js'
+import { generate, linkTable, loadWit, loadWitSource } from '../src/index.js'
 import { align, discriminantSize, size } from '../src/abi.js'
 import { toolPath } from '../src/componentize.js'
 import { parseModule } from '../src/wasm.js'
@@ -61,6 +61,29 @@ test('a world made of included ones', async (t) => {
     world base { record point { x: u32, y: f64 } import f: func(p: point) -> point; export g: func(p: point); }
     world w { include base with { point as dot, f as h } record extra { s: string } import i: func(e: extra); }`)
   await compare(wit, 'w')
+})
+
+test('helpers only ask for the services they use', () => {
+  const { code } = generate(loadWitSource(`package a:b;
+    interface i {
+      enum e { a, b }
+      record plain { x: u32, y: e }
+      record text { s: string }
+      num: func(n: u32) -> u32;
+      f: func(a: plain, b: list<plain>, c: text) -> plain;
+      g: func(a: list<text>, b: list<plain>) -> list<plain>;
+    }
+    interface numbers { twice: func(n: u32) -> u32; }
+    world w { import i; import numbers; export g: func(a: list<bool>); }`).world())
+  const needs = (name) => code.match(new RegExp(`pub fn ${name}\\(.*\\{$`, 'm'))[0].match(/needs \{ (.*) \}/)?.[1] ?? null
+  assert.equal(needs('lower_i_e'), null)
+  assert.equal(needs('lower_i_plain'), null)
+  assert.equal(needs('load_i_plain'), 'std.Unsafe')
+  assert.equal(needs('store_i_plain'), 'std.Unsafe')
+  assert.equal(needs('lower_i_text'), 'Mem, std.Unsafe')
+  assert.equal(needs('store_i_text'), 'Mem, std.Unsafe')
+  assert.match(code, /namespace bindings\.numbers\n[^]*?pub layer Host\.Wit: Host needs \{ bindings\.abi\.Raw \} \{/)
+  assert.match(code, /namespace bindings\.i\n[^]*?pub layer Host\.Wit: Host needs \{ bindings\.abi\.Raw, bindings\.abi\.Mem, std\.Unsafe \} \{/)
 })
 
 test('sizes and alignment', () => {

@@ -32,6 +32,8 @@ class Generator {
     this.warnings = []
     this.helpers = new Map() // `load:<type key>` -> function name
     this.functions = new Set(RUNTIME_FUNCTIONS) // names taken in the abi namespace
+    this.bodies = new Map() // function name -> lines, for the ones made here
+    this.needed = new Map() // such lines -> what they need
     this.queue = []
     this.bulk = { in: new Set(), out: new Set() }
     this.namespaces = this.#assignNamespaces()
@@ -162,17 +164,18 @@ class Generator {
         lines.push(...this.#service('Guest', guests, ns))
         exports.push(...guests.map((g) => ({ ...g, ns, layer: name })))
       }
-      if (lines.length) sections.push(`namespace ${ns}\n\n${lines.join('\n').trimEnd()}\n`)
+      if (lines.length) sections.push({ ns, lines })
     }
 
     const wrappers = exports.map((e) => this.#export(e, hosts, raws.length > 0))
     const helpers = this.#drain()
     const abi = [`namespace ${this.abi}`, '', ...this.#runtime(raws), ...helpers, ...wrappers].join('\n').trimEnd() + '\n'
+    const section = ({ ns, lines }) => `namespace ${ns}\n\n${lines.map((l) => (typeof l === 'function' ? l() : l)).join('\n').trimEnd()}\n`
     const head = [
       ...(banner ? banner.split('\n').map((l) => `// ${l}`.trimEnd()) : []),
       ...(layers.length ? ['//', '// Layers to write by hand:', ...layers.map((l) => `//   pub layer ${l.name}: ${l.service} { .. }`)] : []),
     ].join('\n')
-    return { code: `${head ? `${head}\n\n` : ''}${sections.join('\n')}\n${abi}`, warnings: this.warnings, layers }
+    return { code: `${head ? `${head}\n\n` : ''}${sections.map(section).join('\n')}\n${abi}`, warnings: this.warnings, layers }
   }
 
   #ownedFuncs(entries, owner) {
@@ -236,10 +239,7 @@ class Generator {
   // ---- imports -----------------------------------------------------------------
 
   #hostLayer(funcs, ns, raws) {
-    const out = [
-      '/// Calls the component import.',
-      `pub layer Host.Wit: Host needs { ${this.abi}.Raw, ${this.abi}.Mem, std.Unsafe } {`,
-    ]
+    const out = []
     for (const { module, name, func } of funcs) {
       const sig = signature(func, 'import')
       const op = importSymbol(module, name).slice('wit_import__'.length)
@@ -279,7 +279,9 @@ class Generator {
       else if (result) out.push(`        ${result}`)
       out.push('    }')
     }
-    return [...out, '}', '']
+    // The helpers called here are written later, so `run` fills in what they need.
+    const head = () => `pub layer Host.Wit: Host needs { ${[`${this.abi}.Raw`, ...this.#needs(out).map((n) => (n === 'Mem' ? `${this.abi}.Mem` : n))].join(', ')} } {`
+    return ['/// Calls the component import.', head, ...out, '}', '']
   }
 
   // ---- exports -----------------------------------------------------------------
@@ -315,6 +317,8 @@ class Generator {
     } else b.line(call)
 
     const layers = [...hosts, layer]
+    // Everything stays provided even if this function wouldn't miss it: the guest's
+    // own layer may ask for `std.Unsafe` too, and has nowhere else to get it.
     const out = [
       `@export("${exportSymbol(module, name)}") pub fn ${ident}(${inputs.join(', ')})${sig.results.length ? ` -> ${CORE[sig.results[0]]}` : ''} {`,
       `    provide { ${[hasRaw && 'Raw', 'Mem', 'std.Unsafe'].filter(Boolean).join(', ')} } {`,
@@ -388,8 +392,24 @@ class Generator {
     return [ns, t.name.toLowerCase().replaceAll('-', '_')].filter(Boolean).join('_')
   }
 
+  /** What a body has to list under `needs`, going by the functions it calls. */
+  #needs(lines) {
+    if (this.needed.has(lines)) return this.needed.get(lines)
+    const found = new Set()
+    for (const line of lines) {
+      if (/\bMem\./.test(line)) found.add('Mem')
+      for (const [, name] of line.matchAll(/(?<!\bRaw\.)\b(\w+)[(<]/g)) {
+        const body = this.bodies.get(name)
+        for (const need of RUNTIME_NEEDS.get(name) ?? (body ? this.#needs(body) : [])) found.add(need)
+      }
+    }
+    const needs = ['Mem', 'std.Unsafe'].filter((need) => found.has(need))
+    this.needed.set(lines, needs)
+    return needs
+  }
+
   #drain() {
-    const out = []
+    const heads = []
     while (this.queue.length) {
       const { kind, t, name } = this.queue.shift()
       const lines = { load: this.#loadFn, store: this.#storeFn, lift: this.#liftFn, lower: this.#lowerFn }[kind].call(this, t)
@@ -401,9 +421,14 @@ class Generator {
         lift: () => (t.kind === 'list' ? `(p: u32, n: u32) -> ${type}` : `(${flat.map((f, i) => `a${i}: ${f}`).join(', ')}) -> ${type}`),
         lower: () => `(v: ${this.paramTy(t, this.abi)}, mut chain: Chain) -> ${flat.length === 1 ? flat[0] : `(${flat.join(', ')})`}`,
       }[kind]()
-      out.push(`pub fn ${name}${head} needs { Mem, std.Unsafe } {`, ...lines.map((l) => `    ${l}`), '}', '')
+      this.bodies.set(name, lines)
+      heads.push([name, head])
     }
-    return out
+    return heads.flatMap(([name, head]) => {
+      const lines = this.bodies.get(name)
+      const needs = this.#needs(lines)
+      return [`pub fn ${name}${head}${needs.length ? ` needs { ${needs.join(', ')} }` : ''} {`, ...lines.map((l) => `    ${l}`), '}', '']
+    })
   }
 
   /** `T { .. }` or `(..)` from one expression per field. */
@@ -678,6 +703,9 @@ pub fn lower_str(s: str, mut chain: Chain) -> (u32, u32) needs { Mem, std.Unsafe
 `
 
 const RUNTIME_FUNCTIONS = [...RUNTIME.matchAll(/\bpub fn (\w+)[<(]/g)].map((m) => m[1])
+
+// `Chain.alloc` is called as `chain.alloc(..)`, so only the last part of a name counts.
+const RUNTIME_NEEDS = new Map([...RUNTIME.matchAll(/\bpub fn (?:\w+\.)?(\w+)[<(][^\n]*? needs \{ ([^}]*) \}/g)].map(([, name, needs]) => [name, needs.split(', ')]))
 
 const docs = (lines, depth = 0) => (lines ?? []).map((l) => `${'    '.repeat(depth)}/// ${l}`.trimEnd())
 
