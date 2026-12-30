@@ -106,7 +106,7 @@ class Resolver {
     if (stack.includes(item)) throw new WitError(`world \`${item.name}\` includes itself`, item.source, item.at)
     const world = {
       kind: 'world', name: item.name, pkg: item.pkg.id, id: qualify(item.pkg.id, item.name), docs: item.docs,
-      imports: new Map(), exports: new Map(), types: [], typeNames: new Map(),
+      imports: new Map(), exports: new Map(), types: [], uses: new Set(), typeNames: new Map(),
     }
     // Plain names in use. Types live on the import side.
     const taken = { imports: new Map(), exports: new Map() }
@@ -127,7 +127,35 @@ class Resolver {
         }
       }
     }
+    this.#addUsed(world, item)
     return world
+  }
+
+  /**
+   * Bring in the interfaces that others take types from, as wasm-tools does: they
+   * are imports, unless an exported interface uses one the world exports as well.
+   */
+  #addUsed(world, item) {
+    const { imports, exports } = world
+    const seen = new Set()
+    const need = (iface, exporter) => {
+      if (exporter && exports.has(iface.id)) {
+        throw new WitError(
+          `world \`${world.name}\` exports ${iface.id}, but its export ${exporter.id} gets types from there through an interface that isn't exported; export that one too`,
+          item.source, item.at,
+        )
+      }
+      if (seen.has(iface)) return
+      seen.add(iface)
+      for (const from of iface.uses) need(from, exporter)
+      if (!imports.has(iface.id)) imports.set(iface.id, { kind: 'interface', name: iface.id, iface, implicit: true })
+    }
+    for (const { iface } of exports.values()) {
+      for (const from of iface?.uses ?? []) if (!exports.has(from.id)) need(from, iface)
+    }
+    seen.clear()
+    for (const from of world.uses) need(from)
+    for (const { iface } of [...imports.values()]) for (const from of iface?.uses ?? []) need(from)
   }
 
   /** Copy another world into `world`. `with` renames plain names, never `ns:pkg/iface`. */
@@ -165,7 +193,9 @@ class Resolver {
   #addExtern(map, taken, entry, source, at) {
     if (entry.name.includes(':')) {
       // Importing the same interface twice, usually through an include, is fine.
-      if (map.has(entry.name)) return
+      const old = map.get(entry.name)
+      if (old && (!old.implicit || entry.implicit)) return
+      map.delete(entry.name)
     } else claim(taken, entry.name, source, at)
     map.set(entry.name, entry)
   }
@@ -199,7 +229,7 @@ class Resolver {
   }
 
   #buildInterface(item, id, inline) {
-    const iface = { kind: 'interface', name: item.name, id, pkg: item.pkg.id, inline, docs: item.docs, types: [], funcs: [] }
+    const iface = { kind: 'interface', name: item.name, id, pkg: item.pkg.id, inline, docs: item.docs, types: [], uses: new Set(), funcs: [] }
     const taken = new Map()
     const scope = this.#typeScope(item, iface, taken)
     for (const f of item.funcs) {
@@ -214,6 +244,7 @@ class Resolver {
     const scope = new Map()
     for (const use of item.uses) {
       const from = this.#interface(this.#lookup(use.path, item, 'interface'))
+      if (use.names.length) owner.uses.add(from)
       for (const { name, as, at } of use.names) {
         const def = from.scope.get(name)
         if (!def) throw new WitError(`${from.id} has no type \`${name}\``, item.source, at)

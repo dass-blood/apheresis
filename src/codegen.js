@@ -53,10 +53,13 @@ class Generator {
       iface.types.forEach(visitType)
       for (const f of iface.funcs) this.#funcTypes(f).forEach(visitType)
     }
-    for (const entries of [this.world.imports, this.world.exports]) {
-      for (const e of entries.values()) e.kind === 'interface' ? visitIface(e.iface) : this.#funcTypes(e.func).forEach(visitType)
+    const imports = [...this.world.imports.values()]
+    // What the world spells out comes first and gets the short names.
+    for (const e of [...imports.filter((e) => !e.implicit), ...this.world.exports.values()]) {
+      e.kind === 'interface' ? visitIface(e.iface) : this.#funcTypes(e.func).forEach(visitType)
     }
     this.world.types.forEach(visitType)
+    for (const e of imports) if (e.implicit) visitIface(e.iface)
 
     const own = (i) => i.pkg.namespace === this.world.pkg.namespace && i.pkg.name === this.world.pkg.name
     const list = [...ifaces]

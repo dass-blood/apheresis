@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { componentEmbed } from '@bytecodealliance/jco-transpile/wasm-tools'
+import { componentEmbed, componentNew, componentWit } from '@bytecodealliance/jco-transpile/wasm-tools'
 import { generate, linkTable, loadWit, loadWitSource } from '../src/index.js'
 import { align, discriminantSize, size } from '../src/abi.js'
 import { toolPath } from '../src/componentize.js'
@@ -24,7 +24,7 @@ function mangled(name) {
   return func === undefined ? `cm32p2||${module}${post ? '_post' : ''}` : `cm32p2${compatible && `|${compatible}`}|${func}${post ? '_post' : ''}`
 }
 
-async function compare(witPath, world, { partial = false } = {}) {
+async function compare(witPath, world, { partial = false, empty = false } = {}) {
   const table = linkTable(loadWit(witPath).world(world))
   const module = parseModule(await componentEmbed({ dummy: true, witPath: toolPath(witPath), world }))
   const ours = {
@@ -41,7 +41,7 @@ async function compare(witPath, world, { partial = false } = {}) {
     if (!partial) assert.deepEqual(extra, [])
     for (const [name, t] of ours[side]) assert.equal(theirs[side].get(name), t, name)
   }
-  assert.ok(ours.imports.size > 0)
+  assert.ok(empty || ours.imports.size > 0)
 }
 
 test('round-trip world', () => compare(join(ROOT, 'tests/roundtrip/wit'), 'roundtrip'))
@@ -61,6 +61,60 @@ test('a world made of included ones', async (t) => {
     world base { record point { x: u32, y: f64 } import f: func(p: point) -> point; export g: func(p: point); }
     world w { include base with { point as dot, f as h } record extra { s: string } import i: func(e: extra); }`)
   await compare(wit, 'w')
+})
+
+const USES = `package a:b;
+  interface t { record r { x: u32 } f: func(a: r); }
+  interface m { use t.{r}; g: func(a: r); }
+  interface k { use m.{r}; h: func(a: r); }
+  interface empty { use t.{}; f: func(); }
+  world exports-m { export m; }
+  world exports-t { export t; }
+  world uses-t { use t.{r}; }`
+
+for (const body of [
+  'use t.{r}; export run: func(a: r);',
+  'import m;',
+  'import k;',
+  'import empty;',
+  'import i: interface { use t.{r}; q: func(a: r); }',
+  'export m;',
+  'export k;',
+  'export t; export m;',
+  'export m; export k;',
+  'export k; export m; export t;',
+  'import t; export t; export m;',
+  'import m; export t;',
+  'use t.{r}; export t; export run: func(a: r);',
+  'export t; export i: interface { use t.{r}; q: func(a: r); }',
+  'include exports-m;',
+  'include exports-m; export t;',
+  'include exports-t; export m;',
+  'include uses-t; export t;',
+  'include exports-m; import t; export t;',
+]) {
+  test(`used interfaces: ${body}`, async (t) => {
+    const wit = join(await tempDir(t), 'w.wit')
+    const text = `${USES} world w { ${body} }`
+    await writeFile(wit, text)
+    const reference = await componentWit(await componentNew(await componentEmbed({ dummy: true, witPath: toolPath(wit), world: 'w' })))
+    const side = (word) => [...reference.matchAll(new RegExp(`^  ${word} (a:b/\\w+);`, 'gm'))].map((m) => m[1]).sort()
+    const world = loadWitSource(text).world('w')
+    const ours = (entries) => [...entries.keys()].filter((name) => name.includes(':')).sort()
+    assert.deepEqual(ours(world.imports), side('import'))
+    assert.deepEqual(ours(world.exports), side('export'))
+    await compare(wit, 'w', { empty: true })
+  })
+}
+
+test('an export that needs both sides of an interface is refused by wasm-tools too', async (t) => {
+  const wit = join(await tempDir(t), 'w.wit')
+  for (const body of ['export t; export k;', 'export k; export t;', 'import t; export t; export k;', 'import m; export t; export k;']) {
+    const text = `${USES} world w { ${body} }`
+    await writeFile(wit, text)
+    assert.throws(() => loadWitSource(text).world('w'), { name: 'WitError', message: /isn't exported; export that one too/ })
+    await assert.rejects(async () => componentEmbed({ dummy: true, witPath: toolPath(wit), world: 'w' }))
+  }
 })
 
 test('flags and discriminants that fill 32 bits are not converted again', () => {

@@ -155,6 +155,30 @@ test('include refuses clashes and renames that match nothing', () => {
   assert.throws(include('include base; import f: func();'), /`f` is defined twice/)
 })
 
+test('an interface that is only used gets a Host service', () => {
+  const { code } = generate(world(`package a:b;
+    interface t { record r { x: u32 } f: func() -> r; }
+    world w { use t.{r}; export run: func(a: r); }`))
+  assert.match(code, /namespace bindings\.t\n[^]*pub service Host \{\n    fn f\(\) -> R;/)
+  assert.match(code, /provide \{ bindings\.t\.Host\.Wit, guest\.World \}/)
+})
+
+test('an interface that is only used does not take a name from one the world lists', () => {
+  const { layers } = generate(world(`package a:b;
+    package x:one { interface types { record r { x: u32 } } }
+    package x:two { interface types { use x:one/types.{r}; f: func(a: r); } }
+    world w { export x:two/types; }`))
+  assert.deepEqual(layers, [{ name: 'guest.Types', service: 'bindings.types.Guest' }])
+})
+
+test('an export cannot reach another export through an interface that is not one', () => {
+  fails(`package a:b;
+    interface t { record r { x: u32 } }
+    interface m { use t.{r}; g: func(a: r); }
+    interface k { use m.{r}; h: func(a: r); }
+    world w { export t; export k; }`, /world `w` exports a:b\/t, but its export a:b\/k gets types from there through an interface that isn't exported/)
+})
+
 test('CRLF files give the same bindings as LF files', async (t) => {
   const lf = `package a:b;\n\n/// Counts things.\n/// Slowly.\ninterface i {\n    /**\n     * Adds.\n     */\n    add: func(a: u32) -> u32; // trailing\n}\nworld w { export i; }\n`
   const dir = await tempDir(t)
