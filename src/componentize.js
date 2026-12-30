@@ -9,6 +9,10 @@ import { VERSION } from './version.js'
 const show = (t) => (t ? `(${t.params.join(', ')}) -> (${t.results.join(', ')})` : 'not a function')
 const same = (a, b) => show(a) === show(b)
 
+// What the encoder expects next to the world's own exports.
+const REALLOC = { params: ['i32', 'i32', 'i32', 'i32'], results: ['i32'] }
+const START = { params: [], results: [] }
+
 /**
  * Rename Blood's C symbols to the names the component encoder looks for, and
  * refuse modules that don't match the world.
@@ -17,6 +21,11 @@ export function relink(bytes, world) {
   const module = parseModule(bytes)
   const table = linkTable(world)
   const problems = []
+
+  // The encoder merges these into the world, so whatever they declare would end
+  // up in the component without having been checked here.
+  const typed = module.customs.find((name) => name.startsWith('component-type'))
+  if (typed !== undefined) throw new ApheresisError(`the module already has a \`${typed}\` section; pass the core module as Blood linked it, without component metadata`)
 
   for (const imp of module.imports) {
     const at = `${imp.module}.${imp.name}`
@@ -34,17 +43,36 @@ export function relink(bytes, world) {
     imp.name = want.name
   }
 
-  const byName = new Map(module.exports.map((e) => [e.name, e]))
+  const byName = new Map()
+  for (const exp of module.exports) {
+    if (byName.has(exp.name)) problems.push(`it exports ${exp.name} twice`)
+    byName.set(exp.name, exp)
+  }
+  const rename = (exp, name) => {
+    if (byName.has(name)) problems.push(`it already exports ${name}, the name ${exp.name} has to get`)
+    else exp.name = name
+  }
   for (const [symbol, want] of table.exports) {
     const exp = byName.get(symbol)
     if (!exp) problems.push(`it doesn't export ${symbol} (for \`${want.name}\`)`)
     else if (!same(want, exp.type)) problems.push(`its export ${symbol} is ${show(exp.type)}, the world needs ${show(want)}`)
-    else exp.name = want.name
+    else rename(exp, want.name)
   }
   for (const exp of module.exports) {
     if (/^wit_(export|post)__/.test(exp.name) && !table.exports.has(exp.name)) problems.push(`it exports ${exp.name}, which world \`${world.name}\` doesn't have`)
   }
-  for (const name of ['memory', 'cabi_realloc']) if (!byName.has(name)) problems.push(`it doesn't export ${name}`)
+  const memory = byName.get('memory')
+  if (!memory) problems.push("it doesn't export memory")
+  else if (memory.kind !== 'memory') problems.push(`its export memory is a ${memory.kind}, not a memory`)
+  const helper = (name, want) => {
+    const exp = byName.get(name)
+    if (exp && !same(want, exp.type)) problems.push(`its export ${name} is ${show(exp.type)}, it has to be ${show(want)}`)
+    return exp
+  }
+  if (!helper('cabi_realloc', REALLOC)) problems.push("it doesn't export cabi_realloc")
+  // lld leaves constructors for the embedder to run; the encoder runs `_initialize`.
+  const ctors = helper('__wasm_call_ctors', START)
+  if (!helper('_initialize', START) && ctors) rename(ctors, '_initialize')
 
   if (problems.length) {
     throw new ApheresisError(
@@ -52,9 +80,6 @@ export function relink(bytes, world) {
         'If the .wit changed, run `apheresis bindgen` again and rebuild.',
     )
   }
-  // lld leaves constructors for the embedder to run; the encoder runs `_initialize`.
-  const ctors = byName.get('__wasm_call_ctors')
-  if (ctors && !byName.has('_initialize')) ctors.name = '_initialize'
   return encodeModule(module)
 }
 

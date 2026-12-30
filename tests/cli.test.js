@@ -6,8 +6,9 @@ import { delimiter, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { parse } from '@bytecodealliance/jco-transpile/wasm-tools'
+import { componentEmbed, parse } from '@bytecodealliance/jco-transpile/wasm-tools'
 import { packageName } from '../src/cli.js'
+import { toolPath } from '../src/componentize.js'
 import { linkerEnv } from '../src/linker.js'
 import { ROOT, apheresis, apheresisOk, exec, ok, tempDir } from './helpers.js'
 
@@ -89,6 +90,12 @@ for (const [name, edit, message] of [
   ['a WASI Preview 1 module', (w) => w.replace('"env" "wit_import__tick"', '"wasi_snapshot_preview1" "proc_exit"'), /build with --target wasm32-unknown-unknown/],
   ['a global in place of a function', (w) => w.replace('(func (export "wit_export__add") (param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1)))', '(global (export "wit_export__add") i32 (i32.const 0))'), /wit_export__add is not a function, the world needs/],
   ['no allocator', (w) => w.replace('cabi_realloc', 'other'), /doesn't export cabi_realloc/],
+  ['a memory that is something else', (w) => w.replace('(memory (export "memory") 1)', '(memory 1) (global (export "memory") i32 (i32.const 0))'), /its export memory is a global, not a memory/],
+  ['an allocator with another signature', (w) => w.replace('(param i32 i32 i32 i32) (result i32)', '(param i32 i32) (result i32)'), /cabi_realloc is \(i32, i32\) -> \(i32\), it has to be \(i32, i32, i32, i32\) -> \(i32\)/],
+  ['an allocator that is not a function', (w) => w.replace(/\(func \(export "cabi_realloc"\).*\)\)$/, '(global (export "cabi_realloc") i32 (i32.const 0)))'), /cabi_realloc is not a function/],
+  ['constructors that take arguments', (w) => w.replace(/\)$/, '(func (export "__wasm_call_ctors") (param i32)))'), /__wasm_call_ctors is \(i32\) -> \(\), it has to be \(\) -> \(\)/],
+  ['an export under the name another one gets', (w) => w.replace(/\)$/, '(func (export "add") (param i32 i32) (result i32) (i32.const 0)))'), /already exports add, the name wit_export__add has to get/],
+  ['component metadata of its own', (w) => w.replace(/\)$/, '(@custom "component-type:other" "x"))'), /already has a `component-type:other` section/],
 ]) {
   test(`componentize refuses ${name}`, async (t) => {
     const { code, output } = await pack(await setup(t, edit(GOOD)))
@@ -98,6 +105,25 @@ for (const [name, edit, message] of [
   })
 }
 
+test('an embedded world cannot add imports or exports', async (t) => {
+  const dir = await setup(t, GOOD.replace(/\)$/, '(func (export "extra")))'))
+  await writeFile(join(dir, 'other.wit'), 'package c:d; world other { import tock: func(); export extra: func(); }')
+  const embedded = await componentEmbed({ binary: await readFile(join(dir, 'core.wasm')), witPath: toolPath(join(dir, 'other.wit')), world: 'other', stringEncoding: 'utf8' })
+  await writeFile(join(dir, 'embedded.wasm'), embedded)
+  const { code, output } = await pack(dir, 'embedded.wasm')
+  assert.equal(code, 1, output)
+  assert.match(output, /already has a `component-type[^`]*` section/)
+  assert.equal(existsSync(join(dir, 'out.wasm')), false)
+})
+
+test('a function called memory cannot take the place of the memory', async (t) => {
+  const dir = await setup(t, GOOD.replaceAll('wit_export__add', 'wit_export__memory'))
+  await writeFile(join(dir, 'w.wit'), WIT.replace('add', 'memory'))
+  const { code, output } = await pack(dir)
+  assert.equal(code, 1, output)
+  assert.match(output, /already exports memory, the name wit_export__memory has to get/)
+})
+
 test('a changed signature is reported once', async (t) => {
   const { output } = await pack(await setup(t, GOOD.replace('(param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1))', '(param i64)')))
   assert.doesNotMatch(output, /doesn't have/)
@@ -106,7 +132,13 @@ test('a changed signature is reported once', async (t) => {
 test('damaged modules get a plain message', async (t) => {
   const dir = await setup(t)
   for (const [bytes, message] of [
-    [[1, 5, 0xff, 0xff, 0xff, 0xff, 0x7f], /truncated wasm module/],
+    [[1, 0xff, 0xff, 0xff, 0xff, 0x0f], /truncated wasm module/],
+    [[1, 0xff, 0xff, 0xff, 0xff, 0x7f], /malformed integer/],
+    [[1, 0x80, 0x80, 0x80, 0x80, 0x10], /malformed integer/],
+    [[0, 2, 1, 0xff], /malformed name/],
+    [[2, 7, 1, 1, 97, 1, 98, 5, 0], /unknown import or export kind 5/],
+    [[7, 5, 1, 1, 97, 5, 0], /unknown import or export kind 5/],
+    [[7, 5, 1, 1, 97, 0, 3], /export `a` is function 3, which doesn't exist/],
     [[2, 7, 1, 2, 0xff, 0xfe, 0, 0, 0], /malformed name/],
     [[2, 6, 1, 1, 97, 0, 0, 9], /a function has no type/],
   ]) {

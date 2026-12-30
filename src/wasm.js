@@ -4,7 +4,7 @@ import { ApheresisError } from './errors.js'
 // and exports. Every other section is copied through untouched.
 
 const MAGIC = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]
-const TYPE = 1, IMPORT = 2, FUNCTION = 3, EXPORT = 7
+const CUSTOM = 0, TYPE = 1, IMPORT = 2, FUNCTION = 3, EXPORT = 7
 const KINDS = ['func', 'table', 'memory', 'global', 'tag']
 const VALTYPES = { 0x7f: 'i32', 0x7e: 'i64', 0x7d: 'f32', 0x7c: 'f64', 0x7b: 'v128', 0x70: 'funcref', 0x6f: 'externref' }
 
@@ -20,6 +20,8 @@ class Reader {
     let result = 0
     for (let shift = 0; shift < 35; shift += 7) {
       const b = this.byte()
+      // The fifth byte only has room for the top four bits.
+      if (shift === 28 && b > 0x0f) break
       result += (b & 0x7f) * 2 ** shift
       if (b < 0x80) return result
     }
@@ -76,6 +78,7 @@ export function parseModule(bytes) {
     const id = r.byte()
     sections.push({ id, body: r.take(r.u32()) })
   }
+  const customs = sections.filter((s) => s.id === CUSTOM).map((s) => new Reader(s.body).name())
   const read = (id, one) => {
     const s = sections.find((s) => s.id === id)
     if (!s) return []
@@ -91,10 +94,15 @@ export function parseModule(bytes) {
     if (!types[index]) throw new ApheresisError('malformed wasm module: a function has no type')
     return types[index]
   }
+  const kindOf = (kind) => {
+    if (!KINDS[kind]) throw new ApheresisError(`malformed wasm module: unknown import or export kind ${kind}`)
+    return KINDS[kind]
+  }
   const imports = read(IMPORT, (r) => {
     const module = r.name()
     const name = r.name()
     const kind = r.byte()
+    kindOf(kind)
     const start = r.pos
     let type = null
     if (kind === 0) type = typeAt(r.u32())
@@ -109,9 +117,10 @@ export function parseModule(bytes) {
     const name = r.name()
     const kind = r.byte()
     const index = r.u32()
+    if (kindOf(kind) === 'func' && !funcs[index]) throw new ApheresisError(`malformed wasm module: export \`${name}\` is function ${index}, which doesn't exist`)
     return { name, kind: KINDS[kind], index, type: kind === 0 ? funcs[index] : null }
   })
-  return { sections, imports, exports }
+  return { sections, customs, imports, exports }
 }
 
 /** Write a parsed module back out with its (possibly edited) imports and exports. */
