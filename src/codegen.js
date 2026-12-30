@@ -3,7 +3,7 @@ import {
   align, casesOf, discriminantSize, fieldsOf, flagsSize, flatten, layout, payloadOffset, signature, size,
 } from './abi.js'
 import { camel, exportSymbol, importSymbol, postSymbol, snake } from './names.js'
-import { children, unsupportedFunc, unsupportedType } from './wit/resolve.js'
+import { checkExports, children, describeResource, unsupportedFunc, unsupportedType } from './wit/resolve.js'
 
 const BLOOD_PRIM = {
   bool: 'bool', string: 'str', char: 'std.text.Char', f32: 'f32', f64: 'f64',
@@ -20,6 +20,7 @@ const CORE = { i32: 'u32', i64: 'u64', f32: 'f32', f64: 'f64' }
  * hand-written layers live. Returns `{ code, warnings, layers }`.
  */
 export function generate(world, { namespace = 'bindings', guest = 'guest', banner = '' } = {}) {
+  checkExports(world)
   return new Generator(world, namespace, guest).run(banner)
 }
 
@@ -141,7 +142,10 @@ class Generator {
 
     for (const [owner, ns] of this.namespaces) {
       const lines = []
-      for (const def of owner.types) this.#typeDef(def, ns, lines)
+      for (const def of owner.types) {
+        this.#typeDef(def, ns, lines)
+        if (def.kind === 'resource') this.warnings.push(`skipped import ${describeResource({ ...def, name: owner === world ? def.name : `${owner.id}#${def.name}` })}: resources can't be bound`)
+      }
       const imports = this.#ownedFuncs(world.imports, owner)
       const guests = this.#ownedFuncs(world.exports, owner)
 
@@ -206,7 +210,7 @@ class Generator {
     if (def.kind === 'alias') return
     const why = unsupportedType(def)
     if (why) {
-      if (def.kind !== 'resource') lines.push(`// \`${def.name}\` is not bound: it uses ${why}.`, '')
+      lines.push(def.kind === 'resource' ? `// Not bound: ${describeResource(def)}.` : `// \`${def.name}\` is not bound: it uses ${why}.`, '')
       return
     }
     const name = this.#typeName(def)

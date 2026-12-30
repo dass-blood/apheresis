@@ -270,6 +270,7 @@ class Resolver {
       if (t.kind === 'record') def.fields = t.fields.map((f) => ({ ...f, type: type(f.type) }))
       if (t.kind === 'variant') def.cases = t.cases.map((c) => ({ ...c, type: c.type && type(c.type) }))
       if (t.kind === 'enum') def.cases = t.cases.map((c) => ({ ...c, type: null }))
+      if (t.kind === 'resource') def.methods = t.methods
       if (t.kind === 'flags') {
         def.flags = t.flags
         if (t.flags.length > 32) throw new WitError(`flags \`${name}\` has more than 32 members`, item.source, t.at)
@@ -348,4 +349,19 @@ export function unsupportedFunc(f) {
     if (why) return why
   }
   return null
+}
+
+/** `resource \`r\``, and what is declared inside it. */
+export function describeResource({ name, methods }) {
+  const count = methods.length
+  if (!count) return `resource \`${name}\``
+  return `resource \`${name}\` with ${count} function${count > 1 ? 's' : ''} (${methods.map((m) => `\`${m.name}\``).join(', ')})`
+}
+
+/** An import can do without its resources. An export can't: the world promises them to the host. */
+export function checkExports(world) {
+  for (const { name, iface } of world.exports.values()) {
+    const resource = iface?.types.find((t) => t.kind === 'resource')
+    if (resource) throw new ApheresisError(`can't export ${name}: it defines ${describeResource(resource)}, and resources can't be bound`)
+  }
 }

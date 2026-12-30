@@ -270,23 +270,28 @@ class Parser {
     }
     if (lex.eat('resource')) {
       const name = lex.id('a resource name')
-      if (lex.eat(';')) return { kind: 'resource', name, docs, at }
+      // Not bound, but named, so that skipping a resource can say what went with it.
+      const methods = []
+      if (lex.eat(';')) return { kind: 'resource', name, methods, docs, at }
       lex.expect('{')
       while (!lex.eat('}')) {
         lex.takeDocs()
-        this.gates()
+        const gate = this.gates()
+        let method
         if (lex.eat('constructor')) {
           this.params()
           if (lex.eat('->')) this.type()
+          method = { kind: 'constructor', name: 'constructor' }
         } else {
-          lex.id('a method name')
+          const id = lex.id('a method name')
           lex.expect(':')
-          lex.eat('static')
+          method = { kind: lex.eat('static') ? 'static' : 'method', name: id }
           this.funcType()
         }
         lex.expect(';')
+        if (!gate.unstable) methods.push(method)
       }
-      return { kind: 'resource', name, docs, at }
+      return { kind: 'resource', name, methods, docs, at }
     }
     return null
   }

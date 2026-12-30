@@ -1,7 +1,7 @@
 import { ApheresisError } from './errors.js'
 import { signature } from './abi.js'
 import { importSymbol, exportSymbol, postSymbol } from './names.js'
-import { unsupportedFunc } from './wit/resolve.js'
+import { checkExports, unsupportedFunc } from './wit/resolve.js'
 
 /** Every function a world crosses the boundary with, in declaration order. */
 export function* worldFuncs(world, direction) {
@@ -16,6 +16,7 @@ export function* worldFuncs(world, direction) {
  * symbol stands for which component-level name, and its core signature.
  */
 export function linkTable(world) {
+  checkExports(world)
   const table = { imports: new Map(), exports: new Map() }
   const add = (map, symbol, entry) => {
     if (map.has(symbol)) throw new ApheresisError(`${entry.name} and ${map.get(symbol).name} would share the symbol ${symbol}`)

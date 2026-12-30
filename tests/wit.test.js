@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { join } from 'node:path'
-import { generate, loadWit, loadWitSource } from '../src/index.js'
+import { generate, linkTable, loadWit, loadWitSource } from '../src/index.js'
 import { toolPath } from '../src/componentize.js'
 import { ROOT, tempDir } from './helpers.js'
 
@@ -153,6 +153,48 @@ test('include refuses clashes and renames that match nothing', () => {
   assert.throws(include('include base with { g as h }'), /world `base` has no `g` to rename/)
   assert.throws(include('include base; record r { y: u8 }'), /`r` is defined twice/)
   assert.throws(include('include base; import f: func();'), /`f` is defined twice/)
+})
+
+const RESOURCE = `package a:b;
+  interface t {
+    resource counter {
+      constructor(start: u32);
+      next: func() -> u32;
+      make: static func() -> counter;
+      @unstable(feature = fancy) hidden: func();
+    }
+    resource token;
+    plain: func() -> u32;
+  }
+  interface user { use t.{counter}; go: func(); }`
+
+test('imported resources are reported with everything they contain', () => {
+  const { code, warnings } = generate(world(`${RESOURCE} world w { import t; resource local { ping: func(); } export run: func(); }`))
+  assert.deepEqual(warnings, [
+    "skipped import resource `local` with 1 function (`ping`): resources can't be bound",
+    "skipped import resource `a:b/t#counter` with 3 functions (`constructor`, `next`, `make`): resources can't be bound",
+    "skipped import resource `a:b/t#token`: resources can't be bound",
+  ])
+  assert.match(code, /\/\/ Not bound: resource `counter` with 3 functions/)
+  assert.match(code, /fn plain\(\) -> u32;/)
+})
+
+test('exported resources are refused, used or not', () => {
+  for (const [body, message] of [
+    ['export t;', /can't export a:b\/t: it defines resource `counter` with 3 functions \(`constructor`, `next`, `make`\)/],
+    ['export user; export t;', /can't export a:b\/t/],
+    ['export inline: interface { resource r; }', /can't export inline: it defines resource `r`, and/],
+  ]) {
+    const w = world(`${RESOURCE} world w { ${body} }`)
+    assert.throws(() => generate(w), { name: 'ApheresisError', message })
+    assert.throws(() => linkTable(w), { name: 'ApheresisError', message })
+  }
+})
+
+test('exporting an interface next to an imported resource is fine', () => {
+  const { layers, warnings } = generate(world(`${RESOURCE} world w { export user; }`))
+  assert.deepEqual(layers, [{ name: 'guest.User', service: 'bindings.user.Guest' }])
+  assert.match(warnings[0], /skipped import resource `a:b\/t#counter`/)
 })
 
 test('an interface that is only used gets a Host service', () => {
