@@ -91,7 +91,7 @@ Both `componentize` and `build` accept these options.
 | Option | Default and effect |
 | --- | --- |
 | `--js DIR` | Omitted by default. Write the ES module, TypeScript declarations and supporting core Wasm to this directory. |
-| `--name NAME` | Defaults to the world name. Controls the JS output basename independently of `-o`. |
+| `--name NAME` | Defaults to the world name. Controls the JS output basename independently of `-o`. It has to be a plain file name, without `/` or `\`. |
 | `--map SPEC=TARGET` | No user mappings by default. Repeat for multiple imports. The first `=` separates specifier and target. The last duplicate key wins. |
 | `--instantiation MODE` | By default the module instantiates on import. Use `async` or `sync` to export `instantiate`. |
 

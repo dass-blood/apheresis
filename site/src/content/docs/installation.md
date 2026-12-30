@@ -1,9 +1,9 @@
 ---
 title: Installation
-description: "Use npm in an existing project, a source checkout for the inventory tutorial, or a standalone archive for a CLI with its own Node runtime."
+description: "Use npm in an existing project, Homebrew or Scoop for a command with its own Node runtime, or a source checkout for the inventory tutorial."
 ---
 
-Use npm in an existing project, a source checkout for the inventory tutorial, or a standalone archive for a CLI with its own Node runtime.
+Use npm in an existing project, Homebrew or Scoop for a command with its own Node runtime, or a source checkout for the inventory tutorial.
 
 ## Check prerequisites
 
@@ -32,11 +32,30 @@ Look for Blood 0.0.25 and matching LLVM releases. If several versions are instal
 Install [@dass-blood/apheresis](https://www.npmjs.com/package/@dass-blood/apheresis) in your Node project.
 
 ```sh
-npm install --save-dev @dass-blood/apheresis
+npm install -D @dass-blood/apheresis
 npx apheresis --version
 ```
 
 For the inventory host in a separate project, also install `@bytecodealliance/preview2-shim` as a runtime dependency. The checkout already includes it for development.
+
+## Install with Homebrew or Scoop
+
+Both install the [standalone archive](#use-a-standalone-archive), so Node is included.
+
+On macOS and Linux, use the [Homebrew tap](https://github.com/dass-blood/homebrew-tap).
+
+```sh
+brew install dass-blood/tap/apheresis
+apheresis --version
+```
+
+On Windows, add the [Scoop bucket](https://github.com/dass-blood/scoop-bucket) first.
+
+```powershell
+scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket
+scoop install apheresis
+apheresis --version
+```
 
 ## Install from source
 
@@ -49,7 +68,7 @@ npm ci
 node bin/apheresis.js --version
 ```
 
-Expected version on this revision for either install
+Expected version for any of these installs
 
 ```text
 0.1.1
@@ -59,7 +78,7 @@ Continue with [the inventory checkout](../quickstart/#build-the-component).
 
 ## Use a standalone archive
 
-Choose the archive for your CPU under [Releases](https://github.com/dass-blood/apheresis/releases). If no tag is published, use the [tested workflow artifacts](https://github.com/dass-blood/apheresis/actions/runs/52443875129) while available, or install from source. For an Actions artifact, extract the outer zip first. For a tagged release, check the file against `SHA256SUMS.txt`.
+Choose the archive for your CPU under [Releases](https://github.com/dass-blood/apheresis/releases). Check the file against `SHA256SUMS.txt`.
 
 | Host | Archive for 0.1.1 |
 | --- | --- |

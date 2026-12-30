@@ -8,7 +8,7 @@ Apheresis 0.1.1 targets synchronous library components. Check both the WIT surfa
 ## Binding limits on 29 December 2026
 
 - Resources and handles, futures, streams, `async func`, fixed-length lists, `map` and `error-context` lack bindings. The [resolver](https://github.com/dass-blood/apheresis/blob/main/src/wit/resolve.js) checks nested types too.
-- An affected import function is skipped with a warning. Other supported functions in its interface can still work. An affected export fails binding. This excludes exporting `wasi:http/incoming-handler` and limits filesystem and socket interfaces.
+- An affected import function is skipped with a warning. Other supported functions in its interface can still work. A skipped resource is listed with its constructor and methods. An affected export fails binding, and so does exporting an interface that defines a resource. This excludes exporting `wasi:http/incoming-handler` and limits filesystem and socket interfaces.
 - A flags definition with more than 32 members fails resolution. Items marked `@unstable` are left out.
 - `--instantiation async` controls JS module loading. It does not add support for asynchronous WIT functions.
 

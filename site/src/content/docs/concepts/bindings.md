@@ -35,6 +35,8 @@ pub service Host {
 
 The generated `Host.Wit` layer implements the call through a foreign symbol. The hand-written `guest.Stock` layer declares `needs { bindings.log.Host, bindings.random.Host }`. Native tests can provide fake layers for those services.
 
+An interface that the world or another interface only takes types from with `use` is an import too, unless the world exports it. Its functions get a `Host` service like any other. wasm-tools applies the same rule when it encodes the component.
+
 ## Follow an export
 
 The WIT signature `summarize: func(items: list<item>) -> summary;` becomes `fn summarize(items: [Item]) -> Summary;` in `bindings.stock.Guest`. The input is a slice. A list stored in an item, such as `tags`, is a `Vec<str>`.

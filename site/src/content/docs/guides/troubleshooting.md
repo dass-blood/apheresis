@@ -19,7 +19,7 @@ The CLI could not start the compiler. Install [Blood 0.0.25](../../installation/
 
 ## ``error: `blood build` failed``
 
-Read the preceding compiler output. If it names `wasm-ld`, verify `clang --version` and `wasm-ld --version`. Select a matching pair with `BLOOD_CC` and `BLOOD_WASM_LD`. Point the latter at the actual linker. The build supplies its own wrapper.
+Read the preceding compiler output. If it names `wasm-ld`, verify `clang --version` and `wasm-ld --version`. Select a matching pair with `BLOOD_CC` and `BLOOD_WASM_LD`. Point the latter at the actual linker. The build supplies its own wrapper and refuses to start if `BLOOD_WASM_LD` is that wrapper.
 
 On Windows, `wasm-ld: can't run` indicates that the wrapper could not launch the linker. If the diagnostic names `csc.exe` instead, check for the .NET Framework 4 compiler in `Microsoft.NET/Framework64/v4.0.30319` or `Microsoft.NET/Framework/v4.0.30319` under the Windows directory. Retry after fixing the reported executable.
 

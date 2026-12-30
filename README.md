@@ -33,20 +33,32 @@ need a matching apheresis.
 
 ## Install
 
-You need Node 20.19+ or 22.12+.
+In a Node project, with Node 20.19+ or 22.12+:
 
 ```sh
-npm install --save-dev @dass-blood/apheresis
+npm install -D @dass-blood/apheresis
 npx apheresis --version
+```
+
+Homebrew (macOS and Linux) and Scoop (Windows) install the command for every
+project. These come with their own Node:
+
+```sh
+brew install dass-blood/tap/apheresis
+```
+
+```powershell
+scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket
+scoop install apheresis
 ```
 
 `apheresis build` also needs `blood`, Clang and `wasm-ld` (part of LLD) on your
 PATH. `bindgen` and `componentize` don't, so they work on platforms Blood has no
 builds for, such as Intel Macs and Windows on ARM.
 
-[Releases](https://github.com/dass-blood/apheresis/releases) have archives with
-Node included, for x64 and arm64 on Linux (glibc), macOS and Windows. Unpack one
-and put its `bin` folder on your PATH.
+[Releases](https://github.com/dass-blood/apheresis/releases) have the same archives
+that Homebrew and Scoop use, for x64 and arm64 on Linux (glibc), macOS and
+Windows. Unpack one and put its `bin` folder on your PATH.
 
 For a coding agent, `npx skills add dass-blood/apheresis` installs
 [`skills/apheresis/SKILL.md`](https://github.com/dass-blood/apheresis/blob/main/skills/apheresis/SKILL.md), a one-page reference
@@ -76,7 +88,8 @@ Write the bindings:
 npx apheresis bindgen greeter.wit -o src/bindings.blood
 ```
 
-An imported interface or function becomes a `Host` service. An exported one
+An imported interface or function becomes a `Host` service, and so does an
+interface that the world only takes types from with `use`. An exported one
 becomes a `Guest` service, and you write the layer for it. `bindgen` prints the
 names it expects.
 
@@ -196,7 +209,8 @@ buffers are freed as soon as they're copied, outgoing ones in `cabi_post_*`.
 
 - **Resources, streams, futures and `async func`.** An import that uses one is
   skipped with a warning, and the rest of its interface still works. An export
-  that uses one is an error. This rules out exporting `wasi:http/incoming-handler`,
+  that uses one is an error, and so is exporting an interface that defines a
+  resource. This rules out exporting `wasi:http/incoming-handler`,
   and most of `wasi:filesystem` and `wasi:sockets`.
 - **`wasi:cli/command` programs.** apheresis makes library components. A `main`
   that uses `std.sys.Stdio` imports WASI Preview 1, and `componentize` refuses

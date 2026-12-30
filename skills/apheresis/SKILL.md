@@ -12,10 +12,21 @@ Generates Blood guest bindings from a WIT world and turns Blood `wasm32` builds 
 Install the scoped npm package in your project to use the local `apheresis` command.
 
 ```sh
-npm install --save-dev @dass-blood/apheresis
+npm install -D @dass-blood/apheresis
 ```
 
-Or unpack a release archive from `https://github.com/dass-blood/apheresis/releases` (includes Node) and put its `bin` folder on `PATH`.
+Or install it for the whole machine, with Node included. The command is then `apheresis`, without `npx`.
+
+```sh
+brew install dass-blood/tap/apheresis  # macOS, Linux
+```
+
+```powershell
+scoop bucket add dass-blood https://github.com/dass-blood/scoop-bucket
+scoop install apheresis
+```
+
+Release archives are at `https://github.com/dass-blood/apheresis/releases`. Unpack one and put its `bin` folder on `PATH`.
 
 ## Workflow
 
@@ -116,7 +127,7 @@ Run `apheresis build` from the package root: `PACKAGE_DIR` only sets where `bloo
 
 ## Limits
 
-- No resources, streams, futures or `async func`: imports that use them are skipped with a warning, and exports fail. Exporting `wasi:http/incoming-handler` and most of `wasi:filesystem` and `wasi:sockets` is not supported.
+- No resources, streams, futures or `async func`: imports that use them are skipped with a warning, and exports fail. Exporting an interface that defines a resource fails even if no function uses it. Exporting `wasi:http/incoming-handler` and most of `wasi:filesystem` and `wasi:sockets` is not supported.
 - Fixed-length lists, `map` and `error-context` are unsupported; `@unstable` items are silently omitted.
 - Library components only: `componentize` rejects `wasi_snapshot_preview1` imports, so `main` programs using `std.sys.Stdio` cannot be componentized (`blood#2743`).
 - Blood's `wasm32` target is single-threaded and runs forks inline: waiting on a `Channel` whose sender cannot run until the caller yields hangs forever (`blood#1882`).

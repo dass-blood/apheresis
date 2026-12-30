@@ -27,7 +27,7 @@ Blood accepts C identifiers in `@export` and places foreign imports in `env`. Bo
 | `wit_export__example__inventory__stock__0_1_0__summarize` | `example:inventory/stock@0.1.0#summarize` |
 | `wit_post__example__inventory__stock__0_1_0__summarize` | `cabi_post_example:inventory/stock@0.1.0#summarize` |
 
-[relink](https://github.com/dass-blood/apheresis/blob/main/src/componentize.js) checks present imports and required exports against their core signatures. It also requires `memory` and `cabi_realloc` exports. It rejects Preview 1 imports, unknown imports and stale binding exports. If needed, `__wasm_call_ctors` becomes `_initialize`.
+[relink](https://github.com/dass-blood/apheresis/blob/main/src/componentize.js) checks present imports and required exports against their core signatures. It also requires a memory called `memory` and a `cabi_realloc` function with the signature `(i32, i32, i32, i32) -> (i32)`. It rejects Preview 1 imports, unknown imports, stale binding exports, modules that already carry a `component-type` section and exports that would end up with the same name. If needed, `__wasm_call_ctors` becomes `_initialize`.
 
 ## Trace the Canonical ABI
 
@@ -40,8 +40,8 @@ Lowering converts a language value to core values. Lifting reverses that convers
 
 The [ABI layout rules](https://github.com/dass-blood/apheresis/blob/main/src/abi.js) allow 16 flat parameters and one flat result. Larger parameter lists travel behind a pointer. For larger results an import receives a final result pointer and returns nothing. An export returns the pointer.
 
-The generated `cabi_realloc` allocates with `malloc` when the old size is zero and resizes with `realloc` otherwise. A zero new size returns the alignment value.
+The generated `cabi_realloc` allocates with `malloc` when the old size is zero and resizes with `realloc` otherwise. A zero new size frees the old buffer and returns the alignment value.
 
 ## Encode the component
 
-jco’s wasm-tools embeds the selected world, UTF-8 string encoding and the apheresis version. `componentNew` encodes the component. Only then does `--js` transpile it and write the [host files](../../reference/files/). The temporary build directory is removed even on failure or Ctrl-C.
+jco’s wasm-tools embeds the selected world, UTF-8 string encoding and the apheresis version. `componentNew` encodes the component. Only then does `--js` transpile it and write the [host files](../../reference/files/). The temporary build directory is removed even on failure, Ctrl-C or SIGTERM.
